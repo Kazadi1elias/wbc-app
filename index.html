@@ -38,6 +38,12 @@ pre,.scroll{overflow-x:auto}
 <style>
 .top{background:var(--em);color:var(--ivory);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px max(4vw,16px);padding-top:max(14px,env(safe-area-inset-top));border-bottom:1px solid var(--ln)}
 .brand{font-weight:800;font-size:18px;line-height:1.15}.brand small{display:block;font-size:13px;font-weight:600;color:var(--y);margin-top:2px}
+.phase{display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 12px 4px 10px;border-radius:99px;background:rgba(16,185,129,.16);border:1px solid rgba(16,185,129,.55);color:var(--ivory);font-size:12px;font-weight:800;letter-spacing:.02em}
+.phase[hidden]{display:none}
+.phase i{position:relative;width:10px;height:10px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr);animation:blink 1.6s ease-in-out infinite}
+.phase i::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--gr);animation:ring 1.6s ease-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes ring{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.8);opacity:0}}
 .top .chip{border-color:rgba(248,245,235,.35);color:var(--ivory)}.top .muted{color:rgba(248,245,235,.8)}.top .btn.ghost{color:var(--ivory);border-color:rgba(248,245,235,.6)}.top button:focus-visible{outline-color:var(--y)}.clock{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
 .chip{display:inline-block;padding:4px 10px;border-radius:99px;border:1px solid var(--ln);font-size:13px;white-space:nowrap}
 .chip.open,.top .chip.open{background:var(--gr);color:var(--char);border-color:var(--gr);font-weight:700}
@@ -72,7 +78,7 @@ details li{margin:4px 0}
 .tocbox{margin-top:10px}.tocbox summary{min-height:44px;display:flex;align-items:center}
 .draft{display:inline-block;background:var(--y);color:var(--char);font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px;margin-bottom:8px}
 </style>
-<header class="top"><div class="brand">Wealth Builders Circle<small>Building Wealth. Together.</small></div><div class="clock" id="clock"><span class="muted small">Connecting…</span></div></header>
+<header class="top"><div class="brand">Wealth Builders Circle<small>Building Wealth. Together.</small><span class="phase" id="phase" role="status" hidden><i aria-hidden="true"></i><span id="phase-t"></span></span></div><div class="clock" id="clock"><span class="muted small">Connecting…</span></div></header>
 <nav class="tabs" id="tabs"></nav>
 <main id="main"><div class="card"><h2>Loading the group's records…</h2><p class="muted">Test version. Data is shared with every member using the app.</p></div></main>
 <div class="toast" id="toast" style="opacity:0;pointer-events:none"></div>
@@ -542,6 +548,9 @@ let ctr=0;const stamp=()=>Date.now()*1000+(ctr++%1000);
 function win(s){const d=day(s),M=mOf(s);if(d>=22)return{open:true,month:mAdd(M,1),closes:mAdd(M,1)+'-05'};if(d<=5)return{open:true,month:M,closes:M+'-05'};return{open:false,month:mAdd(M,1),opens:M+'-22'}}
 const LBL={REG:'Registration fee',SAV:'Mandatory savings',XSAV:'Extra savings',SOC:'Social contribution',SOCX:'Social fund expense',PEN:'Penalty charged',PENP:'Penalty paid',DEF:'Missed K300 (default)',DISB:'Loan paid out',INT:'Interest charged (12%)',INTP:'Interest paid',PRIN:'Principal repaid',A80:'80% savings share (provisional)',A20:'20% borrower share (provisional)'};
 const ROLES=['member','committee','treasurer','chair','admin'];
+/* Header status light. Change the word, or set to '' to hide it when onboarding ends. */
+const PHASE='Onboarding';
+{const ph=document.getElementById('phase');if(ph&&PHASE){document.getElementById('phase-t').textContent=PHASE;ph.setAttribute('aria-label','Status: '+PHASE);ph.hidden=false}}
 
 const S={st:null,members:[],loans:[],intents:[],txns:[],ready:{}};
 let meId=null;try{meId=localStorage.getItem('wbc-me')}catch(e){}
