@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wealth Builders Circle</title>
+<meta name="claude:search" content="Installable app version (PWA) of a member savings and lending group (village bank). Members sign in, submit monthly payment intentions, request loans and see balances; committee members approve loans and the treasurer verifies payments. A simulated clock runs monthly interest, defaults and the 80/20 interest sharing. Plain, white ledger-style interface with a yellow key figure.">
+<meta name="description" content="Savings, loans and statements for the Wealth Builders Circle village bank.">
+<meta name="theme-color" content="#101418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WBC">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a careful treasurer's ledger, calm and exact
+   IDEA: the group's passbook and ledger book, opened to this month
+   PICTURE: the working app itself; the one yellow slab holds "what you can borrow"
+   COLOUR and TYPE: white, ink #101418, slate, one warm yellow slab; Manrope throughout
+   LAYOUT: top bar with clock, tab row, single column of cards, tables that stack on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf1);--sl:light-dark(#5b6672,#9aa6b2);--ln:light-dark(#e2e6ea,#27313b);--card:light-dark(#f6f7f9,#161c22);--y:#ffd84a;--bad:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1e7a4c,#7ed6a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}h2{font-size:22px;margin-bottom:12px}h3{font-size:17px;margin-bottom:8px}
+.muted{color:var(--sl)}.small{font-size:13px}.bad{color:var(--bad)}.ok{color:var(--ok)}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sl)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px max(4vw,16px);padding-top:max(14px,env(safe-area-inset-top));border-bottom:1px solid var(--ln)}
+.brand{font-weight:800;font-size:18px}.clock{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.chip{display:inline-block;padding:4px 10px;border-radius:99px;border:1px solid var(--ln);font-size:13px;white-space:nowrap}
+.chip.open{background:var(--y);color:#101418;border-color:var(--y)}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding:8px max(4vw,16px);border-bottom:1px solid var(--ln)}
+.tabs button{flex:none;border:0;background:none;color:var(--sl);font:inherit;font-weight:700;padding:10px 14px;border-radius:8px;min-height:44px;cursor:pointer}
+.tabs button.on{background:var(--ink);color:var(--bg)}
+main{max-width:980px;margin:0 auto;padding:20px max(4vw,16px) 60px;display:grid;gap:18px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:18px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.stat span{font-size:13px;color:var(--sl)}
+.slab{background:var(--y);color:#101418;border-radius:12px;padding:20px}
+.slab .big{font-size:clamp(32px,7vw,48px);font-weight:800;line-height:1.05}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 6px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}th{font-size:13px;color:var(--sl);font-weight:600}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+input,select{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=checkbox],input[type=radio]{width:auto;min-height:0;margin-right:8px}
+.opt{display:flex;align-items:center;padding:8px 0;font-weight:600}
+.btn{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}.btn.warn{background:transparent;color:var(--bad);border-color:var(--bad)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.note{border-left:4px solid var(--y);padding:8px 12px;font-size:14px;background:var(--bg)}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:600;max-width:90vw;z-index:9;transition:opacity .3s}
+details summary{cursor:pointer;font-weight:700;min-height:32px}
+details li{margin:4px 0}
+</style>
+<header class="top"><div class="brand">Wealth Builders Circle</div><div class="clock" id="clock"><span class="muted small">Connecting…</span></div></header>
+<nav class="tabs" id="tabs"></nav>
+<main id="main"><div class="card"><h2>Loading the group's records…</h2><p class="muted">Test version. Data is shared with every member using the app.</p></div></main>
+<div class="toast" id="toast" style="opacity:0;pointer-events:none"></div>
+<script src="config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const K=n=>{const v=Math.round(((n||0)+Number.EPSILON)*100)/100;return (v<0?'-K':'K')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))};
+const fd=d=>d.toISOString().slice(0,10);
+const addDays=(s,n)=>{const d=pd(s);d.setUTCDate(d.getUTCDate()+n);return fd(d)};
+const mk=(y,m)=>y+'-'+String(m).padStart(2,'0');
+const mAdd=(k,n)=>{let[y,m]=k.split('-').map(Number);m+=n;while(m>12){m-=12;y++}while(m<1){m+=12;y--}return mk(y,m)};
+const mOf=s=>s.slice(0,7),day=s=>+s.slice(8,10);
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const mName=k=>k?MN[+k.slice(5,7)-1]+' '+k.slice(0,4):'';
+const dName=s=>s?day(s)+' '+MN[+s.slice(5,7)-1]+' '+s.slice(0,4):'';
+const rid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/-/g,'').slice(0,16);
+let ctr=0;const stamp=()=>Date.now()*1000+(ctr++%1000);
+function win(s){const d=day(s),M=mOf(s);if(d>=22)return{open:true,month:mAdd(M,1),closes:mAdd(M,1)+'-05'};if(d<=5)return{open:true,month:M,closes:M+'-05'};return{open:false,month:mAdd(M,1),opens:M+'-22'}}
+const LBL={REG:'Registration fee',SAV:'Mandatory savings',XSAV:'Extra savings',SOC:'Social contribution',SOCX:'Social fund expense',PEN:'Penalty charged',PENP:'Penalty paid',DEF:'Missed K300 (default)',DISB:'Loan paid out',INT:'Interest charged (12%)',INTP:'Interest paid',PRIN:'Principal repaid',A80:'80% savings share (provisional)',A20:'20% borrower share (provisional)'};
+const ROLES=['member','committee','treasurer','chair','admin'];
+
+const S={st:null,members:[],loans:[],intents:[],txns:[],ready:{}};
+let meId=null;try{meId=localStorage.getItem('wbc-me')}catch(e){}
+let db=null,me=null,tab='home',busy=false,pending=0,incoming={},stmtMonth=null,showAll=false,grpMonth=null,rewindTo=null;
+const has=r=>me&&(me.roles||[]).includes(r);
+const officer=()=>['committee','treasurer','chair','admin'].some(has);
+
+function toast(t,bad){const e=$('#toast');e.textContent=t;e.style.opacity=1;e.style.background=bad?'#b3261e':'';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,3500)}
+
+/* ---------- writes: one queue, applied locally first ---------- */
+let q=Promise.resolve();
+function W(fn){pending++;q=q.then(fn).catch(e=>toast('Could not save: '+(e&&e.message||e),1)).finally(()=>{pending--;if(!pending)flush()});return q}
+function addTxn(t){const o={id:rid(),ts:stamp(),by:me?me.id:'system',...t};S.txns.push(o);const{id,...data}=o;W(()=>db.collection('txns').doc(id).set(data));return o}
+function putDoc(coll,arr,o){arr.push(o);const{id,...data}=o;W(()=>db.collection(coll).doc(id).set(data))}
+function upd(coll,obj,fields){Object.assign(obj,fields);W(()=>db.collection(coll).doc(obj.id).update(fields))}
+function saveState(fields){Object.assign(S.st,fields);W(()=>db.doc('meta/state').set({...S.st}))}
+function flush(){if(pending||busy)return;for(const k in incoming)S[k]=incoming[k];incoming={};render()}
+function take(k,v){if(pending||busy){incoming[k]=v}else{S[k]=v;render()}}
+
+/* ---------- ledger maths ---------- */
+const st=()=>S.st;
+function txnsSorted(){return S.txns.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0))}
+function calc(){
+ const s=st(),M={},L={},G={cash:0,soc:0,charged:{},collected:{},a80:{},a20:{},defs:{},elig:{},prin:0,int:0,savings:0};
+ S.members.forEach(m=>M[m.id]={sav:0,xsav:0,soc:0,savM:{},socM:{},pen:0,penPaid:0,a80:{},a20:{},used20:0,defs:{},bal:0,prin:0,int:0});
+ S.loans.forEach(l=>L[l.id]={disb:0,prinPaid:0,ch:{},pd:{}});
+ const add=(o,k,a)=>o[k]=(o[k]||0)+a;
+ for(const t of txnsSorted()){const m=M[t.mid],l=L[t.ref],a=+t.amt||0,cash=t.src!=='share';
+  switch(t.type){
+   case'REG':G.cash+=a;break;
+   case'SAV':if(m){m.sav+=a;add(m.savM,t.month,a);if(!cash)m.used20+=a}if(cash)G.cash+=a;break;
+   case'XSAV':if(m)m.xsav+=a;G.cash+=a;break;
+   case'SOC':if(m){m.soc+=a;add(m.socM,t.month,a);if(!cash)m.used20+=a}G.soc+=a;if(cash)G.cash+=a;break;
+   case'SOCX':G.soc-=a;G.cash-=a;break;
+   case'PEN':if(m)m.pen+=a;break;
+   case'PENP':if(m){m.penPaid+=a;if(!cash)m.used20+=a}if(cash)G.cash+=a;break;
+   case'DEF':if(m)m.defs[t.month]=a;(G.defs[t.month]=G.defs[t.month]||[]).push(t.mid);break;
+   case'DISB':if(l)l.disb+=a;G.cash-=a;break;
+   case'INT':if(l)add(l.ch,t.month,a);add(G.charged,t.month,a);break;
+   case'INTP':if(l)add(l.pd,t.month,a);add(G.collected,t.month,a);G.cash+=a;break;
+   case'PRIN':if(l)l.prinPaid+=a;G.cash+=a;break;
+   case'A80':if(m)add(m.a80,t.month,a);add(G.a80,t.month,a);break;
+   case'A20':if(m)add(m.a20,t.month,a);add(G.a20,t.month,a);(G.elig[t.month]=G.elig[t.month]||[]).push(t.mid);break;
+  }}
+ const ratio=k=>G.charged[k]?Math.min(1,(G.collected[k]||0)/G.charged[k]):0;G.ratio=ratio;
+ for(const id in L){const l=L[id];l.prin=l.disb-l.prinPaid;l.int=Object.keys(l.ch).reduce((x,k)=>x+l.ch[k]-(l.pd[k]||0),0);if(Math.abs(l.int)<.005)l.int=0;if(Math.abs(l.prin)<.005)l.prin=0;l.bal=l.prin+l.int}
+ S.loans.forEach(l=>{if(l.status==='active'&&M[l.mid]){const x=L[l.id];M[l.mid].prin+=x.prin;M[l.mid].int+=x.int;M[l.mid].bal+=x.bal;G.prin+=x.prin;G.int+=x.int}});
+ const sum=o=>Object.values(o).reduce((a,b)=>a+b,0),relOf=o=>Object.keys(o).reduce((x,k)=>x+o[k]*ratio(k),0);
+ const closed=Object.keys(s.closed||{}).sort();
+ S.members.forEach(mm=>{const m=M[mm.id];m.savings=m.sav+m.xsav;G.savings+=m.savings;m.al80=sum(m.a80);m.al20=sum(m.a20);m.rel80=relOf(m.a80);m.rel20=relOf(m.a20);m.avail20=Math.max(0,m.rel20-m.used20);
+  m.penOwed=Math.max(0,m.pen-m.penPaid);m.arrears=[];closed.forEach(k=>{if(k<(mm.joinMonth||'0'))return;const a=Math.max(0,s.mand-(m.savM[k]||0)),b=Math.max(0,s.social-(m.socM[k]||0));if(a+b>.004)m.arrears.push({month:k,sav:a,soc:b})});
+  m.arrearsTotal=m.arrears.reduce((x,r)=>x+r.sav+r.soc,0);m.owed=m.arrearsTotal+m.penOwed;m.defCount=Object.keys(m.defs).length;
+  const pendAmt=S.loans.filter(l=>l.mid===mm.id&&(l.status==='pending'||l.status==='approved')).reduce((x,l)=>x+l.amount,0);
+  m.capRaw=s.cap*m.savings;m.limit=Math.max(0,m.capRaw-m.bal-pendAmt);m.pendAmt=pendAmt;m.overCap=m.bal>m.capRaw+.004&&m.bal>0});
+ G.pool=G.cash-G.soc;G.allocTot=sum(G.a80)+sum(G.a20);G.chargedTot=sum(G.charged);G.collectedTot=sum(G.collected);
+ G.releasedTot=Object.keys(G.a80).concat(Object.keys(G.a20)).filter((k,i,a)=>a.indexOf(k)===i).reduce((x,k)=>x+((G.a80[k]||0)+(G.a20[k]||0))*ratio(k),0);
+ return{M,L,G};
+}
+function split(total,weights){const ids=Object.keys(weights).filter(k=>weights[k]>0),T=ids.reduce((a,k)=>a+weights[k],0),out={};if(!T)return out;const c=Math.round(total*100);const b=ids.map(k=>{const v=c*weights[k]/T;return{k,c:Math.floor(v),f:v-Math.floor(v)}});let r=c-b.reduce((a,x)=>a+x.c,0);b.sort((x,y)=>y.f-x.f);for(let i=0;i<r;i++)b[i%b.length].c++;b.forEach(x=>out[x.k]=x.c/100);return out}
+
+/* ---------- monthly jobs ---------- */
+function openWindow(date){const Wm=mAdd(mOf(date),1),s=st();if((s.opened||{})[Wm])return;const{L}=calc();
+ S.loans.filter(l=>l.status==='active'&&(l.lastCharged||'')<Wm).forEach(l=>{const b=L[l.id].bal;if(b>.004){addTxn({type:'INT',mid:l.mid,ref:l.id,month:Wm,amt:b*s.rate,date,by:'system',note:'12% on balance '+K(b)});upd('loans',l,{lastCharged:Wm})}});
+ s.opened={...(s.opened||{}),[Wm]:date}}
+function closeWindow(date){const Mo=mOf(date),s=st();if((s.closed||{})[Mo])return;
+ let c=calc();const defaulters=new Set();
+ S.members.filter(m=>m.active!==false&&(m.joinMonth||'')<=Mo).forEach(mm=>{const m=c.M[mm.id],ps=m.savM[Mo]||0,pc=m.socM[Mo]||0;let a=Math.max(0,s.mand-ps),b=Math.max(0,s.social-pc);if(a+b<.005)return;
+  defaulters.add(mm.id);addTxn({type:'DEF',mid:mm.id,month:Mo,amt:a+b,date,by:'system',note:'K'+(a+b).toFixed(2)+' of '+mName(Mo)+' contribution missing at close'});addTxn({type:'PEN',mid:mm.id,month:Mo,amt:s.penalty,date,by:'system',note:'Late or missed contribution'});
+  let av=m.avail20;const x=Math.min(av,a);if(x>.004){addTxn({type:'SAV',mid:mm.id,month:Mo,amt:x,src:'share',date,by:'system',note:'Covered from 20% share'});av-=x}
+  const y=Math.min(av,b);if(y>.004){addTxn({type:'SOC',mid:mm.id,month:Mo,amt:y,src:'share',date,by:'system',note:'Covered from 20% share'});av-=y}
+  const z=Math.min(av,s.penalty);if(z>.004){addTxn({type:'PENP',mid:mm.id,month:Mo,amt:z,src:'share',date,by:'system',note:'Covered from 20% share'})}});
+ c=calc();const I=c.G.charged[Mo]||0;
+ if(I>.004){const elig={},grp=!S.loans.some(l=>(c.L[l.id].ch[Mo]||0)>0);S.loans.forEach(l=>{if((c.L[l.id].ch[Mo]||0)>0)elig[l.mid]=1});
+  const p80=I*.8,p20=I*.2;
+  const wts={};S.members.forEach(m=>{if((m.joinMonth||'')<=Mo&&m.active!==false){wts[m.id]=c.M[m.id].savings;if(grp)elig[m.id]=1}});
+  const s80=split(p80,wts),s20=split(p20,elig),nb=Object.keys(elig).length;
+  for(const id in s80)addTxn({type:'A80',mid:id,month:Mo,amt:s80[id],date,by:'system',note:'Share of '+mName(Mo)+' 80% pool '+K(p80)});
+  for(const id in s20)addTxn({type:'A20',mid:id,month:Mo,amt:s20[id],date,by:'system',note:(grp?'No active loans: shared by all '+nb+' members':'1 of '+nb+' active borrowers')+', 20% pool '+K(p20)});}
+ s.closed={...(s.closed||{}),[Mo]:date}}
+async function advance(n){if(busy)return;busy=true;render();let d=st().date;for(let i=0;i<n;i++){d=addDays(d,1);st().date=d;if(day(d)===22)openWindow(d);if(day(d)===6)closeWindow(d)}saveState({date:d});await q;busy=false;flush();toast('Clock moved to '+dName(d))}
+function rewindPlan(X){return{tx:S.txns.filter(t=>t.date>X),ln:S.loans.filter(l=>l.date>X),lnBack:S.loans.filter(l=>l.date<=X&&((l.disbursedAt||'')>X||(l.closedAt||'')>X)),it:S.intents.filter(i=>i.date>X),itBack:S.intents.filter(i=>i.date<=X&&(i.verifiedAt||'')>X)}}
+function autoPlan(){const s=st(),w=win(s.date);if(!w.open||(s.closed||{})[w.month])return null;const c=calc();return S.members.filter(m=>m.active!==false&&(m.joinMonth||'')<=w.month).map(mm=>{const m=c.M[mm.id],cur=Math.max(0,s.mand-(m.savM[w.month]||0))+Math.max(0,s.social-(m.socM[w.month]||0));return{id:mm.id,amt:Math.round((cur+m.arrearsTotal+m.penOwed)*100)/100}}).filter(x=>x.amt>.004)}
+function setDoc(coll,o){const{id,...data}=o;W(()=>db.collection(coll).doc(id).set(data))}
+async function rewind(X){if(busy)return;busy=true;render();const P=rewindPlan(X);
+ P.tx.forEach(t=>W(()=>db.collection('txns').doc(t.id).delete()));S.txns=S.txns.filter(t=>t.date<=X);
+ P.ln.forEach(l=>W(()=>db.collection('loans').doc(l.id).delete()));S.loans=S.loans.filter(l=>l.date<=X);
+ P.it.forEach(i=>W(()=>db.collection('intentions').doc(i.id).delete()));S.intents=S.intents.filter(i=>i.date<=X);
+ P.lnBack.forEach(l=>{const o={...l};if((o.disbursedAt||'')>X){delete o.disbursedAt;delete o.lastCharged;delete o.closedAt;o.status=(o.approvals||[]).length>=st().approvals?'approved':'pending'}else if((o.closedAt||'')>X){delete o.closedAt;o.status='active'}
+  if(o.status==='active'){const ms=S.txns.filter(t=>t.ref===o.id&&t.type==='INT').map(t=>t.month).concat([win(o.disbursedAt).month]).sort();o.lastCharged=ms[ms.length-1]}
+  const i=S.loans.findIndex(x=>x.id===o.id);S.loans[i]=o;setDoc('loans',o)});
+ P.itBack.forEach(it=>{const o={...it,status:'submitted'};delete o.received;delete o.verifiedBy;delete o.verifiedAt;const i=S.intents.findIndex(x=>x.id===o.id);S.intents[i]=o;setDoc('intentions',o)});
+ S.loans.filter(l=>l.status==='active').forEach(l=>{const ms=S.txns.filter(t=>t.ref===l.id&&t.type==='INT').map(t=>t.month).concat([win(l.disbursedAt).month]).sort(),lc=ms[ms.length-1];if(lc!==l.lastCharged){const o={...l,lastCharged:lc};const i=S.loans.findIndex(x=>x.id===o.id);S.loans[i]=o;setDoc('loans',o)}});
+ const keep=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,v])=>v<=X));
+ saveState({date:X,opened:keep(st().opened),closed:keep(st().closed)});rewindTo=null;await q;busy=false;flush();toast('Clock moved back to '+dName(X))}
+const daysBetween=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const daysTo=t=>{let d=st().date,n=0;do{d=addDays(d,1);n++}while(day(d)!==t);return n};
+
+/* ---------- payments ---------- */
+function applyPayment(mid,amount,loanCap,note,kind){const s=st(),date=s.date,w=win(date),c=calc(),m=c.M[mid],mm=S.members.find(x=>x.id===mid);let left=+amount,cap=+loanCap||0;const parts=[];
+ const take=(amt,t)=>{amt=Math.min(left,amt);if(amt<.005)return 0;left-=amt;addTxn({...t,mid,amt,date,note});parts.push(LBL[t.type]+' '+K(amt));return amt};
+ const months=m.arrears.map(r=>({month:r.month,sav:r.sav,soc:r.soc}));
+ if(w.open&&!(s.closed||{})[w.month]&&(mm.joinMonth||'')<=w.month)months.push({month:w.month,sav:Math.max(0,s.mand-(m.savM[w.month]||0)),soc:Math.max(0,s.social-(m.socM[w.month]||0))});
+ if(kind!=='loan'){months.forEach(r=>{take(r.sav,{type:'SAV',month:r.month});take(r.soc,{type:'SOC',month:r.month})});
+ take(m.penOwed,{type:'PENP',month:w.month})}
+ if(kind==='save')cap=0;
+ S.loans.filter(l=>l.mid===mid&&l.status==='active').sort((a,b)=>a.disbursedAt<b.disbursedAt?-1:1).forEach(l=>{const x=c.L[l.id];Object.keys(x.ch).sort().forEach(k=>{const u=x.ch[k]-(x.pd[k]||0);if(u>.004&&cap>.004){const g=take(Math.min(u,cap),{type:'INTP',ref:l.id,month:k});cap-=g}});if(cap>.004&&x.prin>.004){const g=take(Math.min(x.prin,cap),{type:'PRIN',ref:l.id,month:w.month});cap-=g}});
+ if(left>.004)take(left,{type:'XSAV',month:w.month});
+ const c2=calc();S.loans.filter(l=>l.mid===mid&&l.status==='active').forEach(l=>{if(c2.L[l.id].bal<.005)upd('loans',l,{status:'closed',closedAt:date})});
+ return parts}
+
+/* ---------- practice mode: private copy in this browser when no shared database is reachable ---------- */
+let practice=false,backend='practice';
+function localDb(){let data={};try{data=JSON.parse(localStorage.getItem('wbc-practice')||'{}')}catch(e){}
+ const subs=[],save=()=>{try{localStorage.setItem('wbc-practice',JSON.stringify(data))}catch(e){}},notify=()=>{save();setTimeout(()=>subs.forEach(f=>f()),0)};
+ if(!data['meta/state']){data['meta/state']={date:'2026-12-10',rate:.12,mand:250,social:50,penalty:25,cap:2.5,approvals:2,deadline:'2027-11-30',opened:{},closed:{}};
+  [['kazadi','Kazadi',['member','admin','committee']],['diana','Diana Banda',['member','chair','committee','admin']],['andrew','Andrew Mumba',['member','treasurer','committee','admin']],['reuben','Reuben Nymbili',['member','treasurer','admin']],['test1','Test Member One',['member','admin']],['test2','Test Member Two',['member','admin']]].forEach(([id,name,roles],i)=>{data['members/'+id]={name,pin:'1234',roles,joinMonth:'2027-01',active:true,ts:i+1};data['txns/reg-'+id]={type:'REG',mid:id,amt:250,date:'2026-12-10',ts:i+1,by:'system',note:'Registration fee'}});save()}
+ const cp=o=>JSON.parse(JSON.stringify(o));
+ const doc=path=>({set:async d=>{data[path]=cp(d);notify()},update:async d=>{if(!data[path])throw new Error('Not found');data[path]={...data[path],...cp(d)};notify()},delete:async()=>{delete data[path];notify()},
+  onSnapshot:cb=>{const f=()=>cb({exists:!!data[path],data:()=>cp(data[path])});subs.push(f);setTimeout(f,0)}});
+ return{doc,collection:c=>({doc:id=>doc(c+'/'+id),onSnapshot:cb=>{const f=()=>cb({docs:Object.keys(data).filter(k=>k.startsWith(c+'/')&&k.split('/').length===2).map(k=>({id:k.split('/')[1],data:()=>cp(data[k])}))});subs.push(f);setTimeout(f,0)}}),
+  wipe:()=>{try{localStorage.removeItem('wbc-practice')}catch(e){}}}}
+
+/* ---------- shared database: Claude's when opened as an artifact, Firebase when installed as an app ---------- */
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(s)})}
+async function firebaseDb(cfg){const b='https://www.gstatic.com/firebasejs/10.14.1/';
+ await loadScript(b+'firebase-app-compat.js');await loadScript(b+'firebase-auth-compat.js');await loadScript(b+'firebase-firestore-compat.js');
+ if(!firebase.apps.length)firebase.initializeApp(cfg);
+ const auth=firebase.auth();await new Promise(r=>{const u=auth.onAuthStateChanged(()=>{u();r()})});if(!auth.currentUser)await auth.signInAnonymously();
+ const fs=firebase.firestore();try{fs.settings({ignoreUndefinedProperties:true})}catch(e){}
+ try{await fs.enablePersistence({synchronizeTabs:true})}catch(e){}
+ return fs}
+
+/* ---------- loading ---------- */
+async function start(){
+ const timer=setTimeout(()=>{if(!S.ready.st)$('#main').innerHTML='<div class="card"><h2>Still connecting</h2><p class="muted">The shared records are taking long to load. Check your connection, then open the app again.</p></div>'},10000);
+ const fail=(h,e)=>{clearTimeout(timer);$('#main').innerHTML='<div class="card"><h2></h2><p class="muted"></p></div>';$('#main h2').textContent=h;$('#main .muted').textContent=String(e&&e.message||e)};
+ if(typeof claude!=='undefined'){try{db=await claude.use('db');backend='claude'}catch(e){db=null}}
+ if(!db&&window.WBC_FIREBASE&&window.WBC_FIREBASE.apiKey){try{db=await firebaseDb(window.WBC_FIREBASE);backend='firebase'}catch(e){return fail('Could not connect to the group\'s records',e)}}
+ if(!db){practice=true;backend='practice';db=localDb()}
+ const err=e=>fail('Could not load the records',e);
+ db.doc('meta/state').onSnapshot(sn=>{clearTimeout(timer);S.ready.st=1;const v=sn.exists?{...sn.data()}:null;if(pending||busy)incoming.st=v;else{S.st=v;render()}},err);
+ const sub=(c,key)=>db.collection(c).onSnapshot(sn=>{S.ready[key]=1;take(key,sn.docs.map(d=>({id:d.id,...d.data()})))},err);
+ sub('members','members');sub('loans','loans');sub('intentions','intents');sub('txns','txns');
+}
+
+/* ---------- rendering ---------- */
+function render(){
+ if(!S.ready.st)return;
+ if(!S.st){renderSetup();return}
+ me=S.members.find(m=>m.id===meId)||null;
+ renderClock();
+ if(!me){$('#tabs').innerHTML='';renderSignIn();return}
+ const tabs=[['home','My account'],['save','Save'],['repay','Repay loan'],['loans','Loans'],['group','Group'],['stmt','Statement']];
+ if(officer())tabs.push(['approve','Approvals']);if(has('treasurer')||has('admin'))tabs.push(['treas','Treasurer']);if(has('admin')||has('chair'))tabs.push(['admin','Admin']);
+ if(!tabs.some(t=>t[0]===tab))tab='home';
+ $('#tabs').innerHTML=tabs.map(([k,l])=>`<button data-act="tab" data-k="${k}" class="${k===tab?'on':''}">${l}</button>`).join('');
+ const c=calc();const f={home:vHome,save:vSave,repay:vRepay,loans:vLoans,group:vGroup,stmt:vStmt,approve:vApprove,treas:vTreas,admin:vAdmin}[tab];
+ $('#main').innerHTML=f(c);
+}
+function renderClock(){const s=st(),w=win(s.date);$('#clock').innerHTML=(practice?'<span class="chip open">Practice mode: saved on this device only</span>':'')+`<span>Test date <b>${dName(s.date)}</b></span>`+(w.open?`<span class="chip open">Window open for ${mName(w.month)}, closes ${dName(w.closes)}</span>`:`<span class="chip">Window for ${mName(w.month)} opens ${dName(w.opens)}</span>`)+(busy?'<span class="chip">Running month jobs…</span>':'')+(me?`<span class="chip">${esc(me.name)}</span><button class="btn ghost" data-act="signout" style="min-height:36px;padding:4px 12px">Sign out</button>`:'')}
+function renderSetup(){$('#tabs').innerHTML='';$('#clock').innerHTML='';$('#main').innerHTML=`<div class="card"><h2>Set up the group</h2><p class="muted">No records yet. Create the first admin member to start testing.</p><div class="two"><div><label for="su-n">Your name</label><input id="su-n"></div><div><label for="su-p">Choose a 4-digit test PIN</label><input id="su-p" inputmode="numeric" maxlength="6"></div></div><p><button class="btn" data-act="setup">Create group</button></p></div>`}
+function practiceNote(){const inClaude=typeof claude!=='undefined';return `<div class="note"><b>You're in practice mode.</b> ${inClaude?'You aren\'t signed in to claude.ai, so you':'This copy of the app isn\'t connected to the group\'s shared records yet, so you'} get your own private copy of the group, saved on this device. You can try everything (all roles, the test clock), but nobody else sees your changes. ${inClaude?'To test together with others, sign in to claude.ai and ask Kazadi to invite you.':'Ask Kazadi for the shared version of the app.'} <button class="btn ghost" data-act="wipe" style="margin-top:8px">Start practice over</button></div>`}
+function renderSignIn(){$('#main').innerHTML=(practice?practiceNote():'')+`<div class="card"><h2>Sign in</h2><p class="muted small">Test sign-in only: pick your member profile and enter its PIN. PINs are visible to anyone with access to the records, so don't reuse a real one.</p><label for="si-m">Member</label><select id="si-m">${S.members.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select><label for="si-p">PIN</label><input id="si-p" type="password" inputmode="numeric" maxlength="6"><p><button class="btn" data-act="signin">Sign in</button></p></div>`+installCard()+rulesCard()}
+function installCard(){if(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)return'';if(typeof claude!=='undefined')return'';return `<details class="card"><summary>Install this app on your phone</summary><ul><li><b>Android (Chrome):</b> tap ⋮ then <b>Install app</b> or <b>Add to Home screen</b>.</li><li><b>iPhone (Safari):</b> tap the Share button, then <b>Add to Home Screen</b>.</li><li><b>Computer (Chrome or Edge):</b> click the install icon at the right of the address bar.</li></ul></details>`}
+function rulesCard(){const s=st();return `<details class="card"><summary>Rules used in this test version</summary><ul>
+<li>Every month: K${s.mand} mandatory savings plus K${s.social} social (K${s.mand+s.social}), paid in the window from the 22nd to the 5th. That window counts for the coming month.</li>
+<li>Missing any of the K${s.mand+s.social} by the 5th is a default with a K${s.penalty} penalty. The missing amount and penalty are taken from the member's cash-backed 20% share; anything left over shows as owed.</li>
+<li>Savings and loan repayments are sent and confirmed separately. A savings payment covers monthly contributions (oldest owed first), then penalties, then extra savings. A loan repayment covers interest first, then principal; anything above the balance becomes extra savings.</li>
+<li>Loans: up to ${s.cap}× the member's savings, minus what they already owe or have requested, and only if the lending pool has the cash. ${s.approvals} committee approvals are needed, and nobody can approve their own loan. Members can borrow in the month they join.</li>
+<li>Interest is ${(s.rate*100).toFixed(0)}% a month on the balance. A loan taken outside the window is charged at once, due in the next window. A loan taken inside a window is first charged when the next window opens. After that, interest is charged on every 22nd. Unpaid interest stays on the balance and compounds.</li>
+<li>Monthly interest is split 80% among all members by savings balance and 20% equally among members with an active loan that month (one share per member, however many loans). If nobody has an active loan, the 20% is shared equally by all members. These shares stay provisional (in suspense) until the interest is actually collected.</li>
+<li>No officer acts on their own records: nobody approves their own loan, and a treasurer can't confirm their own payment, pay out their own loan or change their own roles. Another officer does it.</li>
+<li>Every loan must be repaid by ${dName(s.deadline)}. No new loans after that date.</li></ul></details>`}
+
+function vHome(c){const s=st(),m=c.M[me.id],w=win(s.date);const block=loanBlock(c);
+ const wp=w.open?Math.min(s.mand+s.social,(m.savM[w.month]||0)+(m.socM[w.month]||0)):0;
+ return `<section class="slab"><div class="small" style="font-weight:700">You can request a loan of up to</div><div class="big">${K(block?0:Math.min(m.limit,Math.max(0,c.G.pool)))}</div>
+ <div class="small" style="margin-top:8px">Savings ${K(m.savings)} × ${s.cap} = ${K(m.capRaw)}, minus ${K(m.bal)} you owe${m.pendAmt?' and '+K(m.pendAmt)+' already requested':''} = ${K(m.limit)}. Lending pool available now: ${K(c.G.pool)}.</div>${block?`<div class="small" style="margin-top:6px;font-weight:700">${esc(block)}</div>`:''}</section>
+ <div class="grid">${stat('My savings',K(m.savings),`Mandatory ${K(m.sav)}, extra ${K(m.xsav)}`)}${stat('Social paid',K(m.soc),'Goes to the social fund')}${stat('Loan balance',K(m.bal),`Principal ${K(m.prin)}, interest ${K(m.int)}`)}${stat('I owe the group',K(m.owed),m.owed?`Contributions ${K(m.arrearsTotal)}, penalties ${K(m.penOwed)}`:'All up to date')}</div>
+ <div class="card"><h3>This month</h3>${w.open?`<p>${mName(w.month)} contribution: <b>${K(wp)}</b> of ${K(s.mand+s.social)} received. Window closes ${dName(w.closes)}.</p>`:`<p>The window for ${mName(w.month)} opens on ${dName(w.opens)}.</p>`}${m.overCap?'<p class="bad">Your loan balance is above 2.5× your savings. New loans are blocked until it comes down.</p>':''}${m.defCount?`<p class="bad">Missed months: ${Object.keys(m.defs).map(mName).join(', ')}</p>`:''}</div>
+ <div class="card"><h3>My share of interest</h3><p class="small muted">Provisional until the borrowers' interest is collected. Paid out at the end of the cycle.</p>
+ <table class="stack"><thead><tr><th>Pool</th><th class="num">Allocated</th><th class="num">Backed by cash</th><th class="num">In suspense</th></tr></thead><tbody>
+ <tr><td>80% savings share</td><td class="num">${K(m.al80)}</td><td class="num">${K(m.rel80)}</td><td class="num">${K(m.al80-m.rel80)}</td></tr>
+ <tr><td>20% borrower share</td><td class="num">${K(m.al20)}</td><td class="num">${K(m.rel20)}</td><td class="num">${K(m.al20-m.rel20)}</td></tr></tbody></table>
+ ${m.used20?`<p class="small">${K(m.used20)} of your 20% share was used to cover missed contributions or penalties. Available now: ${K(m.avail20)}.</p>`:''}</div>
+ <div class="card"><h3>My profile</h3><p class="small">${esc(me.phone||'No phone')} · Next of kin: ${esc(me.kinName||'not set')} ${esc(me.kinPhone||'')} · Roles: ${(me.roles||[]).join(', ')} · Joined ${mName(me.joinMonth)}</p>
+ <div class="row"><input id="newpin" type="password" inputmode="numeric" maxlength="6" placeholder="New test PIN" style="max-width:200px"><button class="btn ghost" data-act="pin">Change PIN</button></div></div>`+rulesCard()}
+const stat=(l,v,sub)=>`<div class="card stat"><span>${l}</span><b>${v}</b><span>${sub}</span></div>`;
+function loanBlock(c){const s=st(),m=c.M[me.id];if(s.date>s.deadline)return'Loans closed: the repayment deadline has passed.';if(m.overCap)return'Blocked: your balance is above '+s.cap+'× your savings.';if(m.owed>.004)return'Blocked: clear the '+K(m.owed)+' you owe the group first.';if(m.savings<=0)return'Save first: the limit is based on your savings.';if(m.limit<1)return'You have reached your limit.';if(c.G.pool<1)return'The lending pool has no cash right now. You can still join the queue.';return''}
+
+const kindLbl={save:'Savings',loan:'Loan repayment'};
+function myIntents(kind){const mine=S.intents.filter(i=>i.mid===me.id&&(kind==='save'?i.kind!=='loan':i.kind==='loan')).sort((a,b)=>(b.ts||0)-(a.ts||0));
+ return `<div class="card"><h3>My ${kind==='save'?'savings':'repayment'} intentions</h3>${mine.length?`<table class="stack"><thead><tr><th>Month</th><th>Sent</th><th class="num">Planned</th><th>Status</th></tr></thead><tbody>${mine.map(i=>`<tr><td>${mName(i.month)}</td><td>${dName(i.date)}</td><td class="num">${K(i.total)}</td><td>${i.status==='verified'?`<span class="ok">Received ${K(i.received)}</span>`:'Waiting for treasurer'}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">None yet.</p>'}</div>`}
+function vSave(c){const s=st(),w=win(s.date),m=c.M[me.id];let form;
+ if(!w.open)form=`<div class="card"><h2>Savings intention</h2><p>The window for ${mName(w.month)} opens on ${dName(w.opens)}. Savings intentions can be sent from the 22nd to the 5th.</p></div>`;
+ else{const paid=(m.savM[w.month]||0)+(m.socM[w.month]||0),base=Math.max(0,s.mand+s.social-paid)+m.arrearsTotal+m.penOwed;
+ form=`<div class="card"><h2>${mName(w.month)} savings intention</h2><p class="small muted">Your monthly contribution and any extra savings. Loan repayments go on the Repay loan tab. This isn't a payment: the treasurer confirms it once the money reaches the Zanaco account.</p>
+ <label class="opt"><input type="checkbox" checked disabled> Compulsory: K${s.mand} savings + K${s.social} social ${paid?`(${K(paid)} already received)`:''}</label>
+ ${m.owed?`<p class="bad small">Also included: ${K(m.arrearsTotal)} contributions owed and ${K(m.penOwed)} penalties.</p>`:''}
+ <label for="pi-x">Extra savings (optional)</label><input id="pi-x" type="number" min="0" step="10" value="0" data-act-in="tot">
+ <p>Total to pay: <b id="pi-t" data-base="${base}">${K(base)}</b></p><button class="btn" data-act="intentSave">Send savings intention</button></div>`}
+ return form+myIntents('save')}
+function vRepay(c){const s=st(),w=win(s.date),m=c.M[me.id];let form;
+ if(m.bal<.005)form=`<div class="card"><h2>Repay a loan</h2><p class="muted">You have no loan to repay.</p></div>`;
+ else if(!w.open)form=`<div class="card"><h2>Repay a loan</h2><p>Your balance is <b>${K(m.bal)}</b>. Repayment intentions open with the window on ${dName(w.opens)}.</p></div>`;
+ else form=`<div class="card"><h2>${mName(w.month)} loan repayment intention</h2><p class="small muted">Kept separate from your savings. Interest is paid first, then principal. Anything you don't pay stays on the balance and is charged 12% at the next 22nd.</p>
+ <p>Balance <b>${K(m.bal)}</b>: principal ${K(m.prin)}, interest ${K(m.int)}.</p>
+ <label class="opt"><input type="radio" name="rp-l" value="int" checked data-act-in="rtot" ${m.int>0?'':'disabled'}> Interest due only: ${K(m.int)}</label>
+ <label class="opt"><input type="radio" name="rp-l" value="all" data-act-in="rtot"> Clear the whole loan: ${K(m.bal)}</label>
+ <label class="opt"><input type="radio" name="rp-l" value="amt" data-act-in="rtot"> Another amount:</label><input id="rp-a" type="number" min="0" step="10" placeholder="Amount" data-act-in="rtot">
+ <p>Total to pay: <b id="rp-t" data-int="${m.int}" data-bal="${m.bal}">${K(m.int)}</b></p><button class="btn" data-act="intentLoan">Send repayment intention</button></div>`;
+ return form+myIntents('loan')}
+function loanRows(l,c){const ev=S.txns.filter(t=>t.ref===l.id).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0));let bal=0;
+ return `<table class="stack"><thead><tr><th>Date</th><th>Event</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead><tbody>${ev.map(t=>{bal+=t.type==='DISB'||t.type==='INT'?t.amt:-t.amt;return `<tr><td>${dName(t.date)}</td><td>${LBL[t.type]}${t.type==='INT'?' for '+mName(t.month):''}${t.type==='INTP'?' ('+mName(t.month)+')':''}</td><td class="num">${K(t.amt)}</td><td class="num">${K(bal)}</td></tr>`}).join('')}</tbody></table>`}
+const stLbl={pending:'Waiting for approval',approved:'Approved, waiting for payout',active:'Active',closed:'Repaid',rejected:'Declined'};
+function vLoans(c){const s=st(),m=c.M[me.id],block=loanBlock(c),mine=S.loans.filter(l=>l.mid===me.id).sort((a,b)=>(b.ts||0)-(a.ts||0));
+ const canReq=!block||block.startsWith('The lending pool');
+ return `<div class="card"><h2>Request a loan</h2><p>Your limit: <b>${K(m.limit)}</b>. Pool available: ${K(c.G.pool)}.</p>${block?`<p class="note">${esc(block)}</p>`:''}
+ ${canReq&&m.limit>=1?`<div class="two"><div><label for="lr-a">Amount (K)</label><input id="lr-a" type="number" min="1" step="50" max="${Math.floor(m.limit)}"></div><div><label for="lr-p">Purpose</label><input id="lr-p" maxlength="80"></div></div><p class="small muted">At 12% a month, K1,000 unpaid becomes K1,120 after one month, K1,254 after two, and K3,479 after eleven.</p><button class="btn" data-act="loanreq">Send request</button>`:''}</div>
+ <div class="card"><h3>Loan queue</h3>${queue(c)}</div>
+ ${mine.map(l=>`<div class="card"><h3>${K(l.amount)} · ${stLbl[l.status]||l.status}</h3><p class="small muted">Requested ${dName(l.date)}${l.purpose?' for '+esc(l.purpose):''} · Approvals ${(l.approvals||[]).length}/${s.approvals}${l.reason?' · Reason: '+esc(l.reason):''}</p>${l.status==='active'||l.status==='closed'?`<p>Balance <b>${K(c.L[l.id].bal)}</b> (principal ${K(c.L[l.id].prin)}, interest ${K(c.L[l.id].int)}). Due by ${dName(s.deadline)}.</p>`+loanRows(l,c):''}</div>`).join('')}`}
+function queue(c){const s=st(),qd=S.loans.filter(l=>l.status==='pending'||l.status==='approved').sort((a,b)=>(a.ts||0)-(b.ts||0));if(!qd.length)return'<p class="muted">The queue is empty.</p>';let run=0;
+ return `<table class="stack"><thead><tr><th>#</th><th>Member</th><th class="num">Amount</th><th>Status</th><th>Cash now?</th></tr></thead><tbody>${qd.map((l,i)=>{run+=l.amount;return `<tr><td>${i+1}</td><td>${esc(nm(l.mid))}</td><td class="num">${K(l.amount)}</td><td>${stLbl[l.status]} (${(l.approvals||[]).length}/${s.approvals})</td><td>${run<=c.G.pool+.004?'<span class="ok">Yes</span>':'<span class="bad">Not yet</span>'}</td></tr>`}).join('')}</tbody></table>`}
+const nm=id=>(S.members.find(m=>m.id===id)||{}).name||'Unknown';
+
+function vGroup(c){const G=c.G,s=st(),months=Object.keys(G.charged).concat(Object.keys(s.closed||{})).filter((k,i,a)=>a.indexOf(k)===i).sort();
+ return `<div class="grid">${stat('Lending pool available',K(G.pool),'Bank cash minus social fund')}${stat('Cash in the bank',K(G.cash),'Should match the Zanaco balance')}${stat('Social fund',K(G.soc),'Kept separate from lending')}${stat('Loans outstanding',K(G.prin+G.int),`Principal ${K(G.prin)}, unpaid interest ${K(G.int)}`)}${stat('Interest charged',K(G.chargedTot),`Collected ${K(G.collectedTot)}`)}${stat('Interest shares in suspense',K(G.allocTot-G.releasedTot),`Allocated ${K(G.allocTot)}, cash-backed ${K(G.releasedTot)}`)}</div>
+ <div class="card"><h3>Members</h3>${(()=>{const am=[...new Set(Object.keys(G.a80).concat(Object.keys(G.a20)))].sort();if(grpMonth!=='all'&&!am.includes(grpMonth))grpMonth=am.length?am[am.length-1]:'all';const lab=grpMonth==='all'?'whole cycle':mName(grpMonth);
+ return `<label for="gm">Interest shares for</label><select id="gm" data-act-ch="grp" style="max-width:240px">${am.map(k=>`<option value="${k}" ${k===grpMonth?'selected':''}>${mName(k)}</option>`).join('')}<option value="all" ${grpMonth==='all'?'selected':''}>Whole cycle so far</option></select>
+ <p class="small muted">${grpMonth==='all'?'Totals of every month so far.':`${mName(grpMonth)} interest charged ${K(G.charged[grpMonth])}: 80% pool ${K(G.a80[grpMonth])} shared by savings, 20% pool ${K(G.a20[grpMonth])} shared equally by ${(G.elig[grpMonth]||[]).length} ${S.txns.some(t=>t.type==='A20'&&t.month===grpMonth&&(t.note||'').startsWith('No active'))?'members (no active loans)':'borrower(s) with an active loan'}. ${Math.round(G.ratio(grpMonth)*100)}% of it collected so far.`} Shares stay provisional until the interest is collected.</p>`})()}
+ <table class="stack"><thead><tr><th>Member</th><th class="num">Contributed</th><th class="num">Savings</th><th class="num">Loan owed</th><th class="num">80% share (${grpMonth==='all'?'cycle':mName(grpMonth)})</th><th class="num">20% share (${grpMonth==='all'?'cycle':mName(grpMonth)})</th><th>Notes</th></tr></thead><tbody>${S.members.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(mm=>{const m=c.M[mm.id],pick=o=>grpMonth==='all'?Object.values(o).reduce((x,y)=>x+y,0):(o[grpMonth]||0),s8=pick(m.a80),s2=pick(m.a20),tot8=pick(G.a80);return `<tr><td>${esc(mm.name)}</td><td class="num">${K(m.savings+m.soc)}</td><td class="num">${K(m.savings)}</td><td class="num">${K(m.bal)}</td><td class="num">${K(s8)}${tot8>0?` <span class="small muted">(${(s8/tot8*100).toFixed(1)}%)</span>`:''}</td><td class="num">${s2?K(s2):'<span class="muted">K0.00</span>'}</td><td>${[m.owed?'<span class="bad">Owes '+K(m.owed)+'</span>':'',m.overCap?'<span class="bad">Over cap</span>':'',m.defCount?m.defCount+' missed':''].filter(Boolean).join(', ')}</td></tr>`}).join('')}</tbody></table></div>
+ <div class="card"><h3>Interest by month</h3>${months.length?`<div class="scroll"><table><thead><tr><th>Month</th><th class="num">Charged</th><th class="num">Collected</th><th class="num">80% pool</th><th class="num">20% pool</th><th class="num">Borrowers</th><th class="num">Defaults</th></tr></thead><tbody>${months.map(k=>`<tr><td>${mName(k)}</td><td class="num">${K(G.charged[k])}</td><td class="num">${K(G.collected[k])}</td><td class="num">${K(G.a80[k])}</td><td class="num">${K(G.a20[k])}</td><td class="num">${(G.elig[k]||[]).length}</td><td class="num">${(G.defs[k]||[]).length}</td></tr>`).join('')}</tbody></table></div><p class="small muted">The pools are split when each window closes on the 6th.</p>`:'<p class="muted">No interest yet.</p>'}</div>`+rulesCard()}
+
+function vStmt(c){const s=st(),mine=txnsSorted().filter(t=>t.mid===me.id);const ms=[...new Set(mine.map(t=>mOf(t.date)).concat([mOf(s.date)]))].sort();if(!stmtMonth||!ms.includes(stmtMonth))stmtMonth=mOf(s.date);
+ let sv=0;const rows=[];mine.forEach(t=>{if(t.type==='SAV'||t.type==='XSAV')sv+=t.amt;if(mOf(t.date)===stmtMonth)rows.push({...t,sv})});
+ const open=mine.filter(t=>mOf(t.date)<stmtMonth&&(t.type==='SAV'||t.type==='XSAV')).reduce((a,t)=>a+t.amt,0);
+ const grp=officer()?groupMonth(stmtMonth):'';
+ return `<div class="card"><h2>Statement</h2><label for="sm">Month</label><select id="sm" data-act-ch="stmt">${ms.map(k=>`<option value="${k}" ${k===stmtMonth?'selected':''}>${mName(k)}</option>`).join('')}</select>
+ <p>Savings at start of ${mName(stmtMonth)}: <b>${K(open)}</b> · at end: <b>${K(rows.length?rows[rows.length-1].sv:open)}</b></p>
+ ${rows.length?`<table class="stack"><thead><tr><th>Date</th><th>Item</th><th class="num">Amount</th><th class="num">Savings after</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${dName(t.date)}</td><td>${LBL[t.type]}${t.month&&t.type!=='INT'?' · '+mName(t.month):''}${t.src==='share'?' · from 20% share':''}${t.note?'<div class="small muted">'+esc(t.note)+'</div>':''}</td><td class="num">${K(t.amt)}</td><td class="num">${K(t.sv)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Nothing recorded this month.</p>'}</div>${grp}`}
+function groupMonth(k){const ts=S.txns.filter(t=>mOf(t.date)===k),by={};ts.forEach(t=>{by[t.type]=(by[t.type]||0)+t.amt});const keys=Object.keys(by);
+ return `<div class="card"><h3>Group summary for ${mName(k)}</h3><p class="small muted">Officers only.</p>${keys.length?`<table><tbody>${keys.map(t=>`<tr><td>${LBL[t]}</td><td class="num">${K(by[t])}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No activity.</p>'}</div>`}
+
+function vApprove(c){const s=st(),p=S.loans.filter(l=>l.status==='pending').sort((a,b)=>(a.ts||0)-(b.ts||0));
+ return `<div class="card"><h2>Loans waiting for approval</h2><p class="small muted">${s.approvals} approvals needed. You can't approve your own loan, and one decline stops a request.</p></div>`+(p.length?p.map(l=>{const m=c.M[l.mid],mine=l.mid===me.id,did=(l.approvals||[]).includes(me.id);
+ return `<div class="card"><h3>${esc(nm(l.mid))} asks for ${K(l.amount)}</h3><p class="small">${l.purpose?esc(l.purpose)+' · ':''}Requested ${dName(l.date)} · Savings ${K(m.savings)} · Already owes ${K(m.bal)} · Missed months ${m.defCount} · Pool ${K(c.G.pool)}</p>
+ <p class="small">Approved by: ${(l.approvals||[]).map(nm).map(esc).join(', ')||'nobody yet'}</p>${l.amount>m.capRaw-m.bal+.004?'<p class="bad small">Now above this member\'s 2.5× limit.</p>':''}
+ ${mine?'<p class="muted">This is your own request.</p>':did?'<p class="ok">You approved this.</p>':`<div class="row"><button class="btn" data-act="approve" data-id="${l.id}">Approve</button><input id="rj-${l.id}" placeholder="Reason to decline" style="max-width:240px"><button class="btn warn" data-act="reject" data-id="${l.id}">Decline</button></div>`}</div>`}).join(''):'<div class="card"><p class="muted">Nothing to approve.</p></div>')}
+
+function vTreas(c){const s=st(),ints=S.intents.filter(i=>i.status!=='verified').sort((a,b)=>(a.ts||0)-(b.ts||0)),ap=S.loans.filter(l=>l.status==='approved').sort((a,b)=>(a.ts||0)-(b.ts||0));
+ const log=txnsSorted().reverse().slice(0,showAll?1e4:40);
+ return `<div class="card"><h2>Confirm payments received</h2><p class="small muted">Enter what actually reached the Zanaco account. The app applies it in the payment order.</p>${ints.length?ints.map(i=>`<div style="border-top:1px solid var(--ln);padding-top:10px;margin-top:10px"><b>${esc(nm(i.mid))}</b> · <b>${i.kind?kindLbl[i.kind]:'Mixed (old)'}</b> · ${mName(i.month)} · planned ${K(i.total)}${i.kind==='save'&&i.extra?` <span class="small muted">(includes ${K(i.extra)} extra savings)</span>`:''}<div class="two"><div><label for="rv-${i.id}">Amount received</label><input id="rv-${i.id}" type="number" step="0.01" value="${i.total}"></div>${i.kind?'':`<div><label for="rl-${i.id}">Of which for the loan</label><input id="rl-${i.id}" type="number" step="0.01" value="${i.loan}"></div>`}</div><p>${i.mid===me.id?'<span class="muted">This is your own payment. Another treasurer must confirm it.</span>':`<button class="btn" data-act="verify" data-id="${i.id}">Confirm received</button>`}</p></div>`).join(''):'<p class="muted">No intentions waiting.</p>'}</div>
+ <div class="card"><h3>Record a payment with no intention</h3><div class="two"><div><label for="ad-m">Member</label><select id="ad-m">${S.members.filter(m=>m.id!==me.id).map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></div><div><label for="ad-a">Amount received</label><input id="ad-a" type="number" step="0.01"></div><div><label for="ad-k">Type</label><select id="ad-k"><option value="save">Savings and contributions</option><option value="loan">Loan repayment</option></select></div></div><p><button class="btn" data-act="adhoc">Record payment</button></p></div>
+ <div class="card"><h3>Pay out approved loans</h3><p class="small muted">Pool available ${K(c.G.pool)}. Two signatories must approve the bank transfer.</p>${ap.length?ap.map(l=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--ln);padding:8px 0"><span>${esc(nm(l.mid))} · <b>${K(l.amount)}</b></span>${l.mid===me.id?'<span class="muted small">Your own loan: another treasurer pays it out</span>':`<button class="btn" data-act="disburse" data-id="${l.id}" ${l.amount>c.G.pool+.004?'disabled':''}>Mark as paid out</button>`}</div>`).join(''):'<p class="muted">None waiting.</p>'}</div>
+ <div class="card"><h3>Social fund expense</h3><p class="small muted">Balance ${K(c.G.soc)}</p><div class="two"><div><label for="sx-a">Amount</label><input id="sx-a" type="number" step="0.01"></div><div><label for="sx-n">What for</label><input id="sx-n" maxlength="80"></div></div><p><button class="btn" data-act="socx">Record expense</button></p></div>
+ <div class="card"><h3>Audit trail</h3><p class="small muted">Every entry is permanent. Corrections are made with new entries.</p><table class="stack"><thead><tr><th>Date</th><th>Member</th><th>Entry</th><th class="num">Amount</th><th>By</th></tr></thead><tbody>${log.map(t=>`<tr><td>${dName(t.date)}</td><td>${t.mid?esc(nm(t.mid)):'Group'}</td><td>${LBL[t.type]}${t.month?' · '+mName(t.month):''}${t.note?'<div class="small muted">'+esc(t.note)+'</div>':''}</td><td class="num">${K(t.amt)}</td><td>${t.by==='system'?'Month job':esc(nm(t.by))}</td></tr>`).join('')}</tbody></table>${!showAll&&S.txns.length>40?'<p><button class="btn ghost" data-act="all">Show all '+S.txns.length+'</button></p>':''}</div>`}
+
+function vAdmin(c){const s=st(),w=win(s.date);
+ return `<div class="card"><h2>Test clock</h2><p>Today in the test: <b>${dName(s.date)}</b>. On each 22nd, 12% interest is charged and the window opens. On each 6th, the window closes, defaults are recorded and the 80/20 split runs.</p>
+ <div class="row">${has('admin')?`<button class="btn ghost" data-act="adv" data-n="1">+1 day</button><button class="btn ghost" data-act="adv" data-n="7">+1 week</button><button class="btn" data-act="adv" data-n="${daysTo(22)}">Go to the 22nd (open window)</button><button class="btn" data-act="adv" data-n="${daysTo(6)}">Go to the 6th (close window)</button>`:'<span class="muted">Only an admin can move the clock.</span>'}</div>
+ ${has('admin')?(()=>{const ap=autoPlan(),w=win(s.date);return `<div class="note" style="margin-top:12px"><b>Test shortcut: pay everyone's monthly minimum</b><br>${ap===null?`The window for ${mName(w.month)} isn't open. Go to the 22nd first.`:ap.length?`Records a payment for ${ap.length} member(s) covering their K${s.mand+s.social} for ${mName(w.month)}, plus any contributions and penalties they still owe (the payment order would take those first anyway). Total ${K(ap.reduce((a,x)=>a+x.amt,0))}.<div style="margin-top:8px"><button class="btn" data-act="autopay">Pay minimum for all</button></div>`:`Everyone has already paid for ${mName(w.month)}.`}</div>`})():''}
+ ${has('admin')?`<div class="row" style="margin-top:12px"><div style="flex:1 1 200px"><label for="gd">Go to a date (earlier or later)</label><input id="gd" type="date" min="2026-12-10" max="2027-12-31" value="${s.date}"></div><button class="btn ghost" data-act="goto" style="align-self:flex-end">Go to date</button></div>
+ ${rewindTo?(()=>{const P=rewindPlan(rewindTo);return `<div class="note" style="margin-top:12px"><b>Go back to ${dName(rewindTo)}?</b><br>This permanently removes ${P.tx.length} ledger entries, ${P.ln.length} loan requests and ${P.it.length} intentions made after that date. ${P.lnBack.length} loans and ${P.itBack.length} confirmed intentions go back to how they were on that date. Monthly jobs after it will run again when you move forward.<div class="row" style="margin-top:8px"><button class="btn warn" data-act="rewind">Yes, go back</button><button class="btn ghost" data-act="cancelrw">Cancel</button></div></div>`})():''}`:''}</div>
+ <div class="card"><h3>Members</h3><table class="stack"><thead><tr><th>Name</th><th>Phone</th><th>Next of kin</th><th>Joined</th><th>Roles</th></tr></thead><tbody>${S.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.phone||'')}</td><td>${esc(m.kinName||'')} ${esc(m.kinPhone||'')}</td><td>${mName(m.joinMonth)}</td><td>${ROLES.slice(1).map(r=>`<label class="opt small" style="display:inline-flex;margin:0 8px 0 0"><input type="checkbox" data-act-ch="role" data-id="${m.id}" data-r="${r}" ${(m.roles||[]).includes(r)?'checked':''} ${has('admin')&&m.id!==me.id?'':'disabled'}>${r}</label>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card"><h3>Add a member</h3><div class="two"><div><label for="nm-n">Full name</label><input id="nm-n"></div><div><label for="nm-ph">Phone</label><input id="nm-ph" inputmode="tel"></div><div><label for="nm-kn">Next of kin name</label><input id="nm-kn"></div><div><label for="nm-kp">Next of kin phone</label><input id="nm-kp" inputmode="tel"></div><div><label for="nm-p">Test PIN</label><input id="nm-p" inputmode="numeric" maxlength="6" value="1234"></div></div>
+ <label class="opt"><input type="checkbox" id="nm-f" checked> K250 registration fee received</label><p class="small muted">Joins from ${mName(w.month)} contributions.</p><button class="btn" data-act="addmem">Add member</button></div>
+ ${has('admin')?`<div class="card"><h3>Reset test data</h3><p class="small">Deletes all payments, loans and intentions, and puts the clock back to 10 Dec 2026. Members stay.</p><div class="row"><input id="rs" placeholder="Type RESET" style="max-width:180px"><button class="btn warn" data-act="reset">Reset</button></div></div>`:''}
+ <p class="small muted">Records stored in: ${backend==='firebase'?'Firebase (shared)':backend==='claude'?'Claude artifact database (shared)':'this device only (practice)'}.</p>`}
+
+/* ---------- actions ---------- */
+const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
+const A={
+ tab:d=>{tab=d.k;render();window.scrollTo(0,0)},
+ signout:()=>{me=null;meId=null;try{localStorage.removeItem('wbc-me')}catch(e){}render()},
+ signin:()=>{const m=S.members.find(x=>x.id===val('si-m'));if(!m||String(m.pin)!==val('si-p'))return toast('Wrong PIN',1);me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}tab='home';render()},
+ setup:()=>{const n=val('su-n'),p=val('su-p');if(!n||!p)return toast('Enter a name and PIN',1);const m={id:rid(),name:n,pin:p,roles:['member','admin','committee'],joinMonth:'2027-01',active:true,ts:stamp()};putDoc('members',S.members,m);
+  S.st={date:'2026-12-10',rate:.12,mand:250,social:50,penalty:25,cap:2.5,approvals:2,deadline:'2027-11-30',opened:{},closed:{}};W(()=>db.doc('meta/state').set({...S.st}));me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}render()},
+ pin:()=>{const p=val('newpin');if(p.length<4)return toast('Use at least 4 digits',1);upd('members',me,{pin:p});toast('PIN changed')},
+ intentSave:()=>{const s=st(),w=win(s.date);const x=Math.max(0,+val('pi-x')||0),base=+$('#pi-t').dataset.base;putDoc('intentions',S.intents,{id:rid(),kind:'save',mid:me.id,month:w.month,extra:x,loan:0,total:Math.round((base+x)*100)/100,status:'submitted',date:s.date,ts:stamp()});toast('Savings intention sent to the treasurer');render()},
+ intentLoan:()=>{const s=st(),w=win(s.date),t=$('#rp-t'),mode=(document.querySelector('input[name=rp-l]:checked')||{}).value;const amt=mode==='int'?+t.dataset.int:mode==='all'?+t.dataset.bal:Math.max(0,+val('rp-a')||0);if(!(amt>0))return toast('Enter an amount',1);putDoc('intentions',S.intents,{id:rid(),kind:'loan',mid:me.id,month:w.month,extra:0,loan:amt,total:Math.round(amt*100)/100,status:'submitted',date:s.date,ts:stamp()});toast('Repayment intention sent to the treasurer');render()},
+ loanreq:()=>{const s=st(),c=calc(),m=c.M[me.id],a=+val('lr-a');if(!(a>0))return toast('Enter an amount',1);if(a>m.limit+.004)return toast('Above your limit of '+K(m.limit),1);putDoc('loans',S.loans,{id:rid(),mid:me.id,amount:a,purpose:val('lr-p'),status:'pending',approvals:[],date:s.date,ts:stamp()});toast('Request sent to the committee');render()},
+ approve:d=>{const l=S.loans.find(x=>x.id===d.id);if(!l||l.mid===me.id)return;const ap=[...new Set([...(l.approvals||[]),me.id])];upd('loans',l,{approvals:ap,status:ap.length>=st().approvals?'approved':'pending'});toast(ap.length>=st().approvals?'Approved: ready for payout':'Approval recorded');render()},
+ reject:d=>{const l=S.loans.find(x=>x.id===d.id);if(!l||l.mid===me.id)return;upd('loans',l,{status:'rejected',reason:val('rj-'+d.id)||'No reason given',rejectedBy:me.id});toast('Request declined');render()},
+ verify:d=>{const i=S.intents.find(x=>x.id===d.id);if(!i||i.mid===me.id)return toast('You can\'t confirm your own payment',1);const a=+val('rv-'+d.id),lp=+val('rl-'+d.id)||0;if(!(a>0))return toast('Enter the amount received',1);const parts=i.kind==='loan'?applyPayment(i.mid,a,a,'Loan repayment for '+mName(i.month),'loan'):i.kind==='save'?applyPayment(i.mid,a,0,'Savings for '+mName(i.month),'save'):applyPayment(i.mid,a,lp,'Payment for '+mName(i.month));upd('intentions',i,{status:'verified',received:a,verifiedBy:me.id,verifiedAt:st().date});toast('Applied: '+parts.join(', '));render()},
+ adhoc:()=>{if(val('ad-m')===me.id)return toast('You can\'t record your own payment',1);const a=+val('ad-a');if(!(a>0))return toast('Enter the amount received',1);const k=val('ad-k');const parts=applyPayment(val('ad-m'),a,k==='loan'?a:0,k==='loan'?'Loan repayment recorded by treasurer':'Savings recorded by treasurer',k);toast('Applied: '+parts.join(', '));render()},
+ disburse:d=>{const s=st(),l=S.loans.find(x=>x.id===d.id),c=calc();if(!l||l.mid===me.id)return toast('You can\'t pay out your own loan',1);if(l.amount>c.G.pool+.004)return toast('Not enough cash in the pool',1);const w=win(s.date);
+  addTxn({type:'DISB',mid:l.mid,ref:l.id,amt:l.amount,date:s.date,month:w.month,note:'Loan paid out'});
+  if(!w.open){addTxn({type:'INT',mid:l.mid,ref:l.id,month:w.month,amt:l.amount*s.rate,date:s.date,note:'First 12%, due in the '+mName(w.month)+' window'});upd('loans',l,{status:'active',disbursedAt:s.date,lastCharged:w.month})}
+  else upd('loans',l,{status:'active',disbursedAt:s.date,lastCharged:w.month});toast('Loan paid out');render()},
+ socx:()=>{const a=+val('sx-a');if(!(a>0))return toast('Enter an amount',1);addTxn({type:'SOCX',amt:a,date:st().date,note:val('sx-n')||'Social expense'});toast('Expense recorded');render()},
+ all:()=>{showAll=true;render()},
+ adv:d=>advance(+d.n),
+ goto:()=>{const t=val('gd'),cur=st().date;if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return toast('Pick a date',1);if(t<'2026-12-10')return toast('The test starts on 10 Dec 2026',1);if(t===cur)return toast('Already on that date');if(t>cur){rewindTo=null;advance(daysBetween(cur,t))}else{rewindTo=t;render()}},
+ autopay:()=>{const ap=autoPlan();if(!ap||!ap.length)return;ap.forEach(x=>applyPayment(x.id,x.amt,0,'Test: monthly minimum paid for all','save'));toast('Minimum recorded for '+ap.length+' member(s)');render()},
+ wipe:()=>{if(db&&db.wipe){db.wipe();location.reload()}},
+ rewind:()=>{if(rewindTo)rewind(rewindTo)},
+ cancelrw:()=>{rewindTo=null;render()},
+ addmem:()=>{const n=val('nm-n');if(!n)return toast('Enter a name',1);const w=win(st().date);const m={id:rid(),name:n,phone:val('nm-ph'),kinName:val('nm-kn'),kinPhone:val('nm-kp'),pin:val('nm-p')||'1234',roles:['member'],joinMonth:w.month,active:true,ts:stamp()};putDoc('members',S.members,m);if(document.getElementById('nm-f').checked)addTxn({type:'REG',mid:m.id,amt:250,date:st().date,note:'Registration fee'});toast(n+' added');render()},
+ reset:async()=>{if(val('rs')!=='RESET')return toast('Type RESET to confirm',1);busy=true;render();const del=(coll,arr)=>arr.forEach(o=>W(()=>db.collection(coll).doc(o.id).delete()));del('txns',S.txns);del('loans',S.loans);del('intentions',S.intents);S.txns=[];S.loans=[];S.intents=[];saveState({date:'2026-12-10',opened:{},closed:{}});await q;busy=false;flush();toast('Test data cleared')}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const f=A[b.dataset.act];if(f)f(b.dataset,b)});
+document.addEventListener('input',e=>{if(!e.target.closest('[data-act-in]'))return;const t=$('#pi-t');if(t)t.textContent=K(+t.dataset.base+Math.max(0,+val('pi-x')||0));const r=$('#rp-t');if(r){const mode=(document.querySelector('input[name=rp-l]:checked')||{}).value;r.textContent=K(mode==='int'?+r.dataset.int:mode==='all'?+r.dataset.bal:Math.max(0,+val('rp-a')||0))}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.actCh==='stmt'){stmtMonth=t.value;render()}if(t.dataset.actCh==='grp'){grpMonth=t.value;render()}if(t.dataset.actCh==='role'){const m=S.members.find(x=>x.id===t.dataset.id);if(!m||m.id===me.id){render();return toast('You can\'t change your own roles',1)}let r=(m.roles||[]).filter(x=>x!==t.dataset.r);if(t.checked)r.push(t.dataset.r);if(!r.includes('member'))r.unshift('member');upd('members',m,{roles:r});toast('Roles updated')}});
+start();
+/* Offline support and install: only where service workers are allowed (not inside the Claude viewer). */
+try{if('serviceWorker' in navigator&&typeof claude==='undefined'&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+window.__wbc={S,calc,advance,rewind,autoPlan,applyPayment,openWindow,closeWindow,split,win,set me(v){me=v},get me(){return me},setDb(d){db=d}};
+}
+</script>
+</body>
+</html>
