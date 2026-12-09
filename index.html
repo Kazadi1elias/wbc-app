@@ -6,23 +6,23 @@
 <title>Wealth Builders Circle</title>
 <meta name="claude:search" content="Installable app version (PWA) of a member savings and lending group (village bank). Members sign in, submit monthly payment intentions, request loans and see balances; committee members approve loans and the treasurer verifies payments. A simulated clock runs monthly interest, defaults and the 80/20 interest sharing. Plain, white ledger-style interface with a yellow key figure.">
 <meta name="description" content="Savings, loans and statements for the Wealth Builders Circle village bank.">
-<meta name="theme-color" content="#101418">
+<meta name="theme-color" content="#064E3B">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="WBC">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a careful treasurer's ledger, calm and exact
    IDEA: the group's passbook and ledger book, opened to this month
-   PICTURE: the working app itself; the one yellow slab holds "what you can borrow"
-   COLOUR and TYPE: white, ink #101418, slate, one warm yellow slab; Manrope throughout
+   PICTURE: the working app itself; the one gold slab holds "what you can borrow"
+   COLOUR and TYPE: WBC brand: Deep Emerald #064E3B, Growth Green #10B981, Luxury Gold #D4AF37, Warm Ivory #F8F5EB, Charcoal #1F2937; Manrope throughout
    LAYOUT: top bar with clock, tab row, single column of cards, tables that stack on phones */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf1);--sl:light-dark(#5b6672,#9aa6b2);--ln:light-dark(#e2e6ea,#27313b);--card:light-dark(#f6f7f9,#161c22);--y:#ffd84a;--bad:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1e7a4c,#7ed6a3)}
+:root{color-scheme:light dark;--bg:light-dark(#F8F5EB,#0B1F19);--ink:light-dark(#1F2937,#F8F5EB);--sl:light-dark(#4B5563,#A9B8AF);--ln:light-dark(#E6DFCC,#1F3A31);--card:light-dark(#FFFFFF,#10271F);--y:#D4AF37;--em:#064E3B;--gr:#10B981;--ivory:#F8F5EB;--char:#1F2937;--pri:light-dark(#064E3B,#10B981);--on-pri:light-dark(#F8F5EB,#1F2937);--bad:light-dark(#B3261E,#FF8A80);--ok:light-dark(#047857,#34D399)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
@@ -36,41 +36,43 @@ pre,.scroll{overflow-x:auto}
 </head>
 <body>
 <style>
-.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px max(4vw,16px);padding-top:max(14px,env(safe-area-inset-top));border-bottom:1px solid var(--ln)}
-.brand{font-weight:800;font-size:18px}.clock{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.top{background:var(--em);color:var(--ivory);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px max(4vw,16px);padding-top:max(14px,env(safe-area-inset-top));border-bottom:1px solid var(--ln)}
+.brand{font-weight:800;font-size:18px;line-height:1.15}.brand small{display:block;font-size:13px;font-weight:600;color:var(--y);margin-top:2px}
+.top .chip{border-color:rgba(248,245,235,.35);color:var(--ivory)}.top .muted{color:rgba(248,245,235,.8)}.top .btn.ghost{color:var(--ivory);border-color:rgba(248,245,235,.6)}.top button:focus-visible{outline-color:var(--y)}.clock{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
 .chip{display:inline-block;padding:4px 10px;border-radius:99px;border:1px solid var(--ln);font-size:13px;white-space:nowrap}
-.chip.open{background:var(--y);color:#101418;border-color:var(--y)}
+.chip.open,.top .chip.open{background:var(--gr);color:var(--char);border-color:var(--gr);font-weight:700}
+.chip.practice,.top .chip.practice{background:var(--y);color:var(--char);border-color:var(--y);font-weight:700}
 .tabs{display:flex;gap:4px;overflow-x:auto;padding:8px max(4vw,16px);border-bottom:1px solid var(--ln)}
 .tabs button{flex:none;border:0;background:none;color:var(--sl);font:inherit;font-weight:700;padding:10px 14px;border-radius:8px;min-height:44px;cursor:pointer}
-.tabs button.on{background:var(--ink);color:var(--bg)}
+.tabs button.on{background:var(--pri);color:var(--on-pri)}
 main{max-width:980px;margin:0 auto;padding:20px max(4vw,16px) 60px;display:grid;gap:18px}
 .card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:18px}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
-.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.stat span{font-size:13px;color:var(--sl)}
-.slab{background:var(--y);color:#101418;border-radius:12px;padding:20px}
+.stat b{display:block;color:var(--pri);font-size:22px;font-variant-numeric:tabular-nums}.stat span{font-size:13px;color:var(--sl)}
+.slab{background:var(--y);color:var(--char);border-radius:12px;padding:20px}
 .slab .big{font-size:clamp(32px,7vw,48px);font-weight:800;line-height:1.05}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 6px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}th{font-size:13px;color:var(--sl);font-weight:600}
 label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 input,select{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink)}
 input[type=checkbox],input[type=radio]{width:auto;min-height:0;margin-right:8px}
 .opt{display:flex;align-items:center;padding:8px 0;font-weight:600}
-.btn{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
-.btn.ghost{background:transparent;color:var(--ink)}.btn.warn{background:transparent;color:var(--bad);border-color:var(--bad)}
+.btn{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--pri);background:var(--pri);color:var(--on-pri);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--pri)}.btn.warn{background:transparent;color:var(--bad);border-color:var(--bad)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 .note{border-left:4px solid var(--y);padding:8px 12px;font-size:14px;background:var(--bg)}
-.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:600;max-width:90vw;z-index:9;transition:opacity .3s}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--char);color:var(--ivory);padding:12px 18px;border-radius:10px;font-weight:600;max-width:90vw;z-index:9;transition:opacity .3s}
 details summary{cursor:pointer;font-weight:700;min-height:32px}
 details li{margin:4px 0}
-.toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.toc a{font-size:13px;font-weight:600;padding:6px 10px;border:1px solid var(--ln);border-radius:99px;color:var(--ink);text-decoration:none;background:var(--bg)}.toc a:hover{border-color:var(--ink)}
-.doc{line-height:1.6}.doc h2{font-size:20px;margin:28px 0 10px;padding-top:18px;border-top:1px solid var(--ln);scroll-margin-top:12px}.doc h2:first-child{border:0;margin-top:0;padding-top:0}.doc h3{font-size:16px;margin:20px 0 6px}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.toc a{font-size:13px;font-weight:600;padding:6px 10px;border:1px solid var(--ln);border-radius:99px;color:var(--ink);text-decoration:none;background:var(--bg)}.toc a:hover{border-color:var(--gr)}
+.doc{line-height:1.6}.doc h2{color:var(--pri);font-size:20px;margin:28px 0 10px;padding-top:18px;border-top:1px solid var(--ln);scroll-margin-top:12px}.doc h2:first-child{border:0;margin-top:0;padding-top:0}.doc h3{font-size:16px;margin:20px 0 6px}
 .doc p,.doc li{max-width:72ch}.doc ol,.doc ul{padding-left:1.4em}.doc li{margin:5px 0}.doc .scroll{margin:10px 0}.doc th strong{font-weight:600}.doc .note{margin:12px 0;max-width:72ch}
 .tocbox{margin-top:10px}.tocbox summary{min-height:44px;display:flex;align-items:center}
-.draft{display:inline-block;background:var(--y);color:#101418;font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px;margin-bottom:8px}
+.draft{display:inline-block;background:var(--y);color:var(--char);font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px;margin-bottom:8px}
 </style>
-<header class="top"><div class="brand">Wealth Builders Circle</div><div class="clock" id="clock"><span class="muted small">Connecting…</span></div></header>
+<header class="top"><div class="brand">Wealth Builders Circle<small>Building Wealth. Together.</small></div><div class="clock" id="clock"><span class="muted small">Connecting…</span></div></header>
 <nav class="tabs" id="tabs"></nav>
 <main id="main"><div class="card"><h2>Loading the group's records…</h2><p class="muted">Test version. Data is shared with every member using the app.</p></div></main>
 <div class="toast" id="toast" style="opacity:0;pointer-events:none"></div>
@@ -708,7 +710,7 @@ function render(){
  const c=calc();const f={home:vHome,save:vSave,repay:vRepay,loans:vLoans,group:vGroup,stmt:vStmt,approve:vApprove,treas:vTreas,admin:vAdmin,const:vConst}[tab];
  $('#main').innerHTML=f(c);
 }
-function renderClock(){const s=st(),w=win(s.date);$('#clock').innerHTML=(practice?'<span class="chip open">Practice mode: saved on this device only</span>':'')+`<span>Test date <b>${dName(s.date)}</b></span>`+(w.open?`<span class="chip open">Window open for ${mName(w.month)}, closes ${dName(w.closes)}</span>`:`<span class="chip">Window for ${mName(w.month)} opens ${dName(w.opens)}</span>`)+(busy?'<span class="chip">Running month jobs…</span>':'')+(me?`<span class="chip">${esc(me.name)}</span><button class="btn ghost" data-act="signout" style="min-height:36px;padding:4px 12px">Sign out</button>`:'')}
+function renderClock(){const s=st(),w=win(s.date);$('#clock').innerHTML=(practice?'<span class="chip practice">Practice mode: saved on this device only</span>':'')+`<span>Test date <b>${dName(s.date)}</b></span>`+(w.open?`<span class="chip open">Window open for ${mName(w.month)}, closes ${dName(w.closes)}</span>`:`<span class="chip">Window for ${mName(w.month)} opens ${dName(w.opens)}</span>`)+(busy?'<span class="chip">Running month jobs…</span>':'')+(me?`<span class="chip">${esc(me.name)}</span><button class="btn ghost" data-act="signout" style="min-height:36px;padding:4px 12px">Sign out</button>`:'')}
 function renderSetup(){$('#tabs').innerHTML='';$('#clock').innerHTML='';$('#main').innerHTML=`<div class="card"><h2>Set up the group</h2><p class="muted">No records yet. Create the first admin member to start testing.</p><div class="two"><div><label for="su-n">Your name</label><input id="su-n"></div><div><label for="su-p">Choose a 4-digit test PIN</label><input id="su-p" inputmode="numeric" maxlength="6"></div></div><p><button class="btn" data-act="setup">Create group</button></p></div>`}
 function practiceNote(){const inClaude=typeof claude!=='undefined';return `<div class="note"><b>You're in practice mode.</b> ${inClaude?'You aren\'t signed in to claude.ai, so you':'This copy of the app isn\'t connected to the group\'s shared records yet, so you'} get your own private copy of the group, saved on this device. You can try everything (all roles, the test clock), but nobody else sees your changes. ${inClaude?'To test together with others, sign in to claude.ai and ask Kazadi to invite you.':'Ask Kazadi for the shared version of the app.'} <button class="btn ghost" data-act="wipe" style="margin-top:8px">Start practice over</button></div>`}
 function renderSignIn(){$('#main').innerHTML=(practice?practiceNote():'')+`<div class="card"><h2>Sign in</h2><p class="muted small">Test sign-in only: pick your member profile and enter its PIN. PINs are visible to anyone with access to the records, so don't reuse a real one.</p><label for="si-m">Member</label><select id="si-m">${S.members.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select><label for="si-p">PIN</label><input id="si-p" type="password" inputmode="numeric" maxlength="6"><p><button class="btn" data-act="signin">Sign in</button></p></div>`+installCard()+rulesCard()}
