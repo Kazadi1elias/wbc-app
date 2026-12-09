@@ -64,11 +64,462 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:600;max-width:90vw;z-index:9;transition:opacity .3s}
 details summary{cursor:pointer;font-weight:700;min-height:32px}
 details li{margin:4px 0}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.toc a{font-size:13px;font-weight:600;padding:6px 10px;border:1px solid var(--ln);border-radius:99px;color:var(--ink);text-decoration:none;background:var(--bg)}.toc a:hover{border-color:var(--ink)}
+.doc{line-height:1.6}.doc h2{font-size:20px;margin:28px 0 10px;padding-top:18px;border-top:1px solid var(--ln);scroll-margin-top:12px}.doc h2:first-child{border:0;margin-top:0;padding-top:0}.doc h3{font-size:16px;margin:20px 0 6px}
+.doc p,.doc li{max-width:72ch}.doc ol,.doc ul{padding-left:1.4em}.doc li{margin:5px 0}.doc .scroll{margin:10px 0}.doc th strong{font-weight:600}.doc .note{margin:12px 0;max-width:72ch}
+.tocbox{margin-top:10px}.tocbox summary{min-height:44px;display:flex;align-items:center}
+.draft{display:inline-block;background:var(--y);color:#101418;font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px;margin-bottom:8px}
 </style>
 <header class="top"><div class="brand">Wealth Builders Circle</div><div class="clock" id="clock"><span class="muted small">Connecting…</span></div></header>
 <nav class="tabs" id="tabs"></nav>
 <main id="main"><div class="card"><h2>Loading the group's records…</h2><p class="muted">Test version. Data is shared with every member using the app.</p></div></main>
 <div class="toast" id="toast" style="opacity:0;pointer-events:none"></div>
+<!-- CONSTITUTION: replace the contents of these two templates when the group adopts a new version -->
+<template id="constitution-nav"><a href="#c-1" data-act="sec" data-k="c-1">1. Introduction</a><a href="#c-2" data-act="sec" data-k="c-2">2. Membership and contribution structure</a><a href="#c-3" data-act="sec" data-k="c-3">3. Membership</a><a href="#c-4" data-act="sec" data-k="c-4">4. Mandatory monthly savings</a><a href="#c-5" data-act="sec" data-k="c-5">5. Social contribution</a><a href="#c-6" data-act="sec" data-k="c-6">6. Monthly savings window</a><a href="#c-7" data-act="sec" data-k="c-7">7. Full-cycle commitment and withdrawal restrictions</a><a href="#c-8" data-act="sec" data-k="c-8">8. Borrowing and lending</a><a href="#c-9" data-act="sec" data-k="c-9">9. Interest calculation and 80/20 interest distribution</a><a href="#c-10" data-act="sec" data-k="c-10">10. Defaults and penalties</a><a href="#c-11" data-act="sec" data-k="c-11">11. Financial transparency and accountability</a><a href="#c-12" data-act="sec" data-k="c-12">12. Digital membership and group management application</a><a href="#c-13" data-act="sec" data-k="c-13">13. Bank account and financial transactions</a><a href="#c-14" data-act="sec" data-k="c-14">14. Investment of group funds</a><a href="#c-15" data-act="sec" data-k="c-15">15. Leadership and management</a><a href="#c-16" data-act="sec" data-k="c-16">16. Meetings and decision-making</a><a href="#c-17" data-act="sec" data-k="c-17">17. End-of-cycle settlement and distribution</a><a href="#c-18" data-act="sec" data-k="c-18">18. Dispute resolution</a><a href="#c-19" data-act="sec" data-k="c-19">19. Dissolution of the group</a><a href="#c-20" data-act="sec" data-k="c-20">20. Member acknowledgement and acceptance</a></template>
+<template id="constitution"><h2 id="c-1">1. Introduction</h2>
+<p>The Wealth builders Circle is a member-based savings and lending group established to promote financial discipline, collective wealth creation, mutual support and financial empowerment.</p>
+<p>The group operates on the principles of trust, accountability, transparency, commitment and collective decision-making.</p>
+<p>All members are expected to participate actively, fulfil their financial obligations and respect the rules governing the group.</p>
+<h2 id="c-2">2. Membership and contribution structure</h2>
+<p>Every member shall be required to make the following contributions:</p>
+<div class="scroll"><table class="stack">
+
+<thead>
+<tr class="header">
+<th><strong>Contribution</strong></th>
+<th><strong>Amount</strong></th>
+<th><strong>Frequency</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Membership registration fee</td>
+<td>K250</td>
+<td>Once-off</td>
+</tr>
+<tr class="even">
+<td>Mandatory savings</td>
+<td>K250</td>
+<td>Monthly</td>
+</tr>
+<tr class="odd">
+<td>Social contribution</td>
+<td>K50</td>
+<td>Monthly</td>
+</tr>
+<tr class="even">
+<td>Monthly Savings</td>
+<td>Own Amount</td>
+<td>Monthly</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><p>The K250 membership registration fee is payable once upon joining.</p></li>
+<li><p>The K250 mandatory savings contribution is compulsory every month.</p></li>
+<li><p>Members are encouraged to save additional amounts above the mandatory minimum. There shall be no upper savings limit unless otherwise agreed by members.</p></li>
+</ul>
+<h2 id="c-3">3. Membership</h2>
+<ol type="1">
+<li><p>Membership shall be subject to approval by the group.</p></li>
+<li><p>Every prospective member must pay the once-off K250 registration fee.</p></li>
+<li><p>Every member must agree to abide by this constitution.</p></li>
+<li><p>Members must provide accurate identification and contact details (KYC).</p></li>
+<li><p>Membership shall represent a commitment to participate for the entire agreed savings cycle.</p></li>
+<li><p>Members shall be entitled to participate in meetings, vote on group matters and access financial reports.</p></li>
+</ol>
+<h2 id="c-4">4. Mandatory monthly savings</h2>
+<ol type="1">
+<li><p>Every member must contribute a minimum of K250 in mandatory savings each month.</p></li>
+<li><p>Members may voluntarily save additional amounts above the mandatory contribution.</p></li>
+<li><p>Additional savings shall be credited to the respective member's savings account.</p></li>
+<li><p>All savings must be properly recorded and acknowledged by the Treasurer.</p></li>
+<li><p>Mandatory savings cannot be skipped without an arrangement formally approved by the group.</p></li>
+<li><p>Members shall be entitled to receive a record of their individual savings balances.</p></li>
+</ol>
+<h2 id="c-5">5. Social contribution</h2>
+<ol type="1">
+<li><p>Every member shall contribute K50 monthly towards the group's social fund.</p></li>
+<li><p>The social fund shall support agreed social and welfare activities, including:</p>
+<ul>
+<li><p>Member celebrations and special occasions.</p></li>
+<li><p>Emergencies and other approved welfare needs.</p></li>
+</ul></li>
+<li><p>The social fund shall be accounted for separately from the savings and lending fund.</p></li>
+<li><p>The use of social funds shall be subject to group approval and proper documentation.</p></li>
+<li><p>Social contributions can form part of a member's withdrawable savings at the end of the cycle it was not utilized completely.</p></li>
+</ol>
+<h2 id="c-6">6. Monthly savings window</h2>
+<p>The group shall operate a fixed monthly savings window as follows:</p>
+<ul>
+<li><p><strong>Opening date:</strong> 22nd of every month.</p></li>
+<li><p><strong>Closing date:</strong> 5th of the following month.</p></li>
+</ul>
+<p>Rules governing the savings window:</p>
+<ol type="1">
+<li><p>All mandatory and voluntary savings should be submitted within the designated period.</p></li>
+<li><p>Contributions received after the 5th shall attract a late payment penalty.</p></li>
+<li><p>The amount of the late payment penalty shall be agreed upon by members during the first meeting.</p></li>
+<li><p>Members shall receive confirmation of their contributions.</p></li>
+<li><p>The Treasurer shall maintain accurate records of all payments received.</p></li>
+</ol>
+<h3>Monthly Payment Intentions (22nd to 5th)</h3>
+<p>During each monthly window, every member shall submit a payment intention through the application or the approved alternative process. The intention helps the Treasurer plan and reconcile expected receipts; it is not proof that money has been paid.</p>
+<p>The compulsory monthly amount remains K250 in mandatory savings plus K50 in social contribution, totalling K300. This base amount is required every month, regardless of whether the member also intends to make a loan payment or additional voluntary savings.</p>
+<p>In addition to the compulsory K300, a member may indicate one or more of the following: (a) additional voluntary savings; (b) payment of loan interest due or accumulated; (c) repayment of loan principal, in accordance with the loan agreement and payment-allocation rules; or (d) a combined loan payment covering interest and principal.</p>
+<p>A member who selects 'mandatory savings and social contribution only' is indicating that no additional loan payment is intended in that window. This selection does not cancel, waive or change any loan obligation or due date. Interest will continue to accrue and compound under the loan agreement, and any overdue amount will be treated under the approved repayment and default rules.</p>
+<p>A payment intention is a plan only. A contribution or loan payment is recognised as received only after the money reaches the official group bank account, is verified and is recorded. Members should select the correct payment components so that mandatory savings, social contributions, additional savings, loan interest and principal repayments are not mixed.</p>
+<p>Unless a loan agreement expressly provides otherwise, any loan payment received shall first be applied to interest due and then to principal. A member cannot treat a payment as principal-only while interest remains payable unless the group has approved that treatment in writing.</p>
+<h2 id="c-7">7. Full-cycle commitment and withdrawal restrictions</h2>
+<p>This is a fundamental rule of the Wealth builders Circle.</p>
+<ol type="1">
+<li><p>Every member joining the group commits to participating for the entire agreed savings cycle of 12 months.</p></li>
+<li><p>Members shall not be permitted to voluntarily withdraw their accumulated savings in the middle of an active savings cycle.</p></li>
+<li><p>All savings accumulated by a member shall remain within the group until the official end of the savings cycle.</p></li>
+<li><p>A member who decides to stop participating, resigns or becomes inactive before the end of the cycle shall not automatically qualify for an early refund of their accumulated savings.</p></li>
+<li><p>Any member who stops making contributions shall remain subject to outstanding financial obligations, penalties and other applicable provisions of this constitution.</p></li>
+<li><p>Savings belonging to a member who has stopped participating shall remain recorded in that member's account and shall only be settled at the end of the cycle.</p></li>
+<li><p>At the end of the cycle, the member's savings shall be reconciled and paid out after deducting any outstanding loans, interest, penalties or other agreed obligations.</p></li>
+<li><p>No member shall be allowed to demand an early payout on the grounds of personal financial difficulties, change of circumstances or voluntary resignation.</p></li>
+<li><p>Exceptional circumstances, including death or permanent incapacity, shall be handled in accordance with a procedure approved by the group.</p></li>
+<li><p>Members must understand and accept this commitment before joining the group.</p></li>
+</ol>
+<p class="note"><strong>Important:</strong> The purpose of this rule is to protect the group's financial stability, ensure sufficient lending capital and prevent disruptions caused by unexpected withdrawals.</p>
+<h2 id="c-8">8. Borrowing and lending</h2>
+<ol type="1">
+<li><p>Registered members shall be eligible to apply for loans, subject to the group's borrowing conditions.</p></li>
+<li><p>Loan limits, repayment periods, security requirements and eligibility criteria shall be discussed and agreed upon during the first official meeting.</p></li>
+<li><p>The proposed interest rate shall be <strong>12% compounded</strong>, with the compounding frequency and repayment calculation method to be formally approved by members.</p></li>
+<li><p>All loans must be documented through written loan agreements.</p></li>
+<li><p>Loan approvals shall be handled by a group-approved lending committee.</p></li>
+<li><p>No member shall participate in approving their own loan application.</p></li>
+<li><p>Members must comply with agreed repayment schedules.</p></li>
+<li><p>Outstanding loans must be settled in accordance with the approved repayment terms.</p></li>
+<li><p>The group shall maintain a register of all loans issued, repayments received, outstanding balances and interest earned.</p></li>
+</ol>
+<h2 id="c-9">9. Interest calculation and 80/20 interest distribution</h2>
+<h3>9.1 Interest rate and monthly compounding</h3>
+<p>Subject to final approval by members and applicable requirements, the proposed loan interest rate is 12% per month, compounded monthly. Interest for each month is calculated on the outstanding interest-bearing loan balance at the monthly calculation date. Unpaid interest is added to the interest-bearing balance for the next month's compounding, unless a different method is expressly approved in the signed loan agreement.</p>
+<p>The monthly calculation must show, separately, the opening balance, interest accrued, payments received, the amount applied to interest, the amount applied to principal and the closing balance. A member's payment intention does not stop or change the agreed compounding.</p>
+<h3>9.2 Loan balance, accrued interest and suspense records</h3>
+<p>The application and Treasurer shall maintain a month-by-month loan schedule for each borrower. Unpaid interest must be visible as a separate accrued-interest amount for each month and must also be reflected in the total interest-bearing balance where monthly compounding applies. It must not be recorded as cash received.</p>
+<p>The term 'interest suspense' in this policy refers to the related provisional 80/20 distribution entitlement that has been calculated from accrued interest but cannot yet be paid because the group has not collected the corresponding cash. It does not mean that accrued loan interest is ignored for compounding. The loan ledger and the distribution-suspense ledger must remain separate.</p>
+<p>When a later payment is received, it shall be allocated to the relevant outstanding interest and principal in accordance with the loan agreement and the payment-allocation rule. The system shall then release only the corresponding distribution entitlement supported by interest actually collected. If interest is only partly collected, the related distribution suspense shall be released proportionately.</p>
+<h3>9.3 Allocation of net lending interest: 80/20</h3>
+<p>For the lending interest covered by this policy, the group shall allocate 80% to the Savings-Based Interest Pool and 20% to the Borrowing Participation Pool. The allocation is calculated monthly. Any approved expenses, bad-debt adjustments or reserves that members decide must be deducted before determining the amount available for distribution shall be recorded transparently and applied consistently.</p>
+<p>The 80% Savings-Based Interest Pool is allocated among members according to each member's savings-months. Savings-months reflect both the amount saved and the length of time those funds remained in the group. For each month, the member's eligible savings balance is recorded; the monthly balances are added across the relevant period to calculate each member's savings-months.</p>
+<p>Formula: Member's 80% allocation = 80% pool × (Member's savings-months ÷ Total savings-months of all members). Members who save more, or have their savings in the group for longer, receive a larger share of this portion. A member does not need to borrow to qualify for the 80% savings-based allocation.</p>
+<p>The 20% Borrowing Participation Pool is shared equally among qualifying members who have an active loan during the relevant month. A member with more than one active loan receives one participation share for that month, not one share per loan. The purpose is to recognise responsible borrowing participation, not to reward larger or multiple borrowings.</p>
+<p>A member remains eligible for the 20% while their loan remains active and is being managed within the repayment terms approved for that loan. Partial principal repayment does not by itself end eligibility. A member whose loan is fully settled stops qualifying from the following month. Where a member is outside the agreed repayment terms or is formally in default, eligibility and any provisional allocation shall be reviewed under the approved default and recovery rules.</p>
+<p>Formula: Member's 20% allocation = 20% pool ÷ Number of qualifying active borrowers for that month. If two members qualify, each receives half of the 20% pool. If three qualify, each receives one-third. A new borrower joins the calculation from the month their loan becomes active under the group's records.</p>
+<h3>9.4 Accrued interest, monthly allocations and suspense</h3>
+<p>For transparency, the group shall calculate and record the monthly 80/20 allocation using interest accrued for that month, even where the borrower is permitted by the loan agreement to pay accumulated interest at a later date. The resulting member allocations are provisional entitlements until the corresponding interest is collected. They shall be shown by month and by member in the distribution-suspense ledger.</p>
+<p>No cash distribution shall be made from interest that has not been received. When interest is collected later, the application shall match the receipt to the relevant loan and interest months, then release the corresponding 80% and 20% allocations to the extent funded by the receipt. The payment date does not change which members qualified in the month the interest accrued.</p>
+<p>If only part of the accumulated interest is collected, only the corresponding proportion of the related distribution entitlement may be released; the balance remains in suspense. If interest is waived, written off, reversed or determined to be unrecoverable, the related provisional allocations must be adjusted or cancelled. No provisional allocation is a guaranteed payment.</p>
+<h3>9.5 Worked example A – two active borrowers and unpaid interest</h3>
+<p>The following illustration assumes Member 1 and Member 2 each borrow K500 in January, at 12% monthly compounded interest, and make no repayments during January and February. Their interest is accrued and capitalised monthly. The example is for explaining the allocation and suspense records; actual amounts depend on the loan agreement and payment dates.</p>
+<div class="scroll"><table class="stack">
+
+<thead>
+<tr class="header">
+<th><strong>Month</strong></th>
+<th><strong>Opening loan per member</strong></th>
+<th><strong>Interest per member</strong></th>
+<th><strong>Closing loan per member</strong></th>
+<th><strong>Group interest accrued</strong></th>
+<th><strong>20% pool</strong></th>
+<th><strong>Qualifying borrowers</strong></th>
+<th><strong>20% provisional share</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>January</td>
+<td>K500.00</td>
+<td>K60.00</td>
+<td>K560.00</td>
+<td>K120.00</td>
+<td>K24.00</td>
+<td>2</td>
+<td>K12.00 each</td>
+</tr>
+<tr class="even">
+<td>February</td>
+<td>K560.00</td>
+<td>K67.20</td>
+<td>K627.20</td>
+<td>K134.40</td>
+<td>K26.88</td>
+<td>2</td>
+<td>K13.44 each</td>
+</tr>
+</tbody>
+</table></div>
+<p>At the end of January, the 20% pool is K24.00. Member 1 and Member 2 each have a provisional allocation of K12.00. At the end of February, the 20% pool is K26.88, so each receives a further provisional allocation of K13.44. If no interest has yet been collected, the total K50.88 remains in distribution suspense; it is not paid out.</p>
+<h3>How the 80% savings-based portion is shared</h3>
+<p>For the same January–February example, assume the three members have these savings balances: Member 1 saves K500 each month, Member 2 saves K700 each month and Member 3 saves K1,000 each month. The balances at each month-end are added to calculate savings-months.</p>
+<div class="scroll"><table class="stack">
+
+<thead>
+<tr class="header">
+<th><strong>Member</strong></th>
+<th><strong>January savings balance</strong></th>
+<th><strong>February savings balance</strong></th>
+<th><strong>Savings-months</strong></th>
+<th><strong>Share of total</strong></th>
+<th><strong>80% allocation from K203.52</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Member 1</td>
+<td>K500</td>
+<td>K1,000</td>
+<td>1,500</td>
+<td>22.73%</td>
+<td>K46.25</td>
+</tr>
+<tr class="even">
+<td>Member 2</td>
+<td>K700</td>
+<td>K1,400</td>
+<td>2,100</td>
+<td>31.82%</td>
+<td>K64.75</td>
+</tr>
+<tr class="odd">
+<td>Member 3</td>
+<td>K1,000</td>
+<td>K2,000</td>
+<td>3,000</td>
+<td>45.45%</td>
+<td>K92.52</td>
+</tr>
+<tr class="even">
+<td>Total</td>
+<td></td>
+<td></td>
+<td>6,600</td>
+<td>100%</td>
+<td>K203.52</td>
+</tr>
+</tbody>
+</table></div>
+<p>Total January–February interest accrued in this illustration is K254.40. The 80% portion is K203.52, distributed according to savings-months. The 20% portion is K50.88, allocated to the two qualifying borrowers: K25.44 each across the two months. If the interest remains unpaid, both the 80% and 20% allocations are recorded provisionally and held in distribution suspense until the corresponding interest is collected.</p>
+<h3>9.6 Worked example B – a third member borrows in March</h3>
+<p>Assume Member 1 and Member 2 still have active balances of K627.20 each at the start of March, and Member 3 takes a new K500 loan in March. The monthly interest is calculated on each member's outstanding balance.</p>
+<div class="scroll"><table class="stack">
+
+<thead>
+<tr class="header">
+<th><strong>Member</strong></th>
+<th><strong>Opening balance</strong></th>
+<th><strong>March interest accrued</strong></th>
+<th><strong>Qualifies for 20%?</strong></th>
+<th><strong>March 20% provisional share</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Member 1</td>
+<td>K627.20</td>
+<td>K75.26</td>
+<td>Yes</td>
+<td>K14.04</td>
+</tr>
+<tr class="even">
+<td>Member 2</td>
+<td>K627.20</td>
+<td>K75.26</td>
+<td>Yes</td>
+<td>K14.04</td>
+</tr>
+<tr class="odd">
+<td>Member 3</td>
+<td>K500.00</td>
+<td>K60.00</td>
+<td>Yes</td>
+<td>K14.03</td>
+</tr>
+<tr class="even">
+<td>Total</td>
+<td>K1,754.40</td>
+<td>K210.53</td>
+<td>3 borrowers</td>
+<td>K42.11</td>
+</tr>
+</tbody>
+</table></div>
+<p>The March 20% pool is approximately K42.11 (20% of K210.53). It is divided equally among three qualifying borrowers. Using full precision before rounding, two members receive K14.04 and one receives K14.03 so the displayed allocations total K42.11. The application must allocate rounding differences transparently.</p>
+<p>Members 1 and 2 continue to qualify because their loans remain active and they remain within the agreed repayment arrangements. Member 3 joins the 20% calculation in March. If the March interest is unpaid but is still validly accruing under the loan agreements, the K42.10 is recorded provisionally in suspense rather than paid.</p>
+<h3>9.7 Worked example C – accumulated interest paid after four months</h3>
+<p>If Members 1 and 2 are permitted by their loan agreements to settle accumulated interest after four months, the application must preserve each month's allocation separately. It must not give the whole accumulated 20% pool only to the borrowers who happen to be active on the date the cash is finally received. Each month's pool belongs to the eligible borrowers for that month.</p>
+<p>When the accumulated interest is received, the Treasurer reconciles the receipt against the monthly interest ledger. The application releases the corresponding monthly allocations from suspense to the members who qualified in those months. If a member joined later, that member receives allocations only from the month their loan became active. If a member repaid their loan fully, they receive no new participation allocation from the following month.</p>
+<h3>9.8 Rounding, reporting and member visibility</h3>
+<p>Calculations shall be performed using full decimal precision and rounded to the nearest ngwee (two decimal places) only for display and payment. Any rounding difference shall be assigned transparently so that member allocations add exactly to the distributable pool.</p>
+<p>Monthly reports shall show, at minimum: (a) opening loan balance; (b) interest accrued for the month; (c) payments received and how they were applied; (d) closing loan balance; (e) interest collected versus interest outstanding; (f) the 80% savings-based pool and each member's savings-months percentage; (g) the 20% pool, eligible borrowers and each borrower's share; and (h) amounts allocated, paid and held in suspense.</p>
+<p>Members shall be able to view their own detailed loan and allocation records. Other members may see aggregate or approved group-level information in accordance with the privacy and disclosure rules in this constitution. Suspense balances are provisional accounting records and must not be represented as cash available for withdrawal.</p>
+<p class="note">Important approval note: 12% per month compounded monthly is a high borrowing rate. Members must expressly confirm the rate, compounding method, payment schedule, late-payment treatment and any applicable legal or regulatory requirements before this policy is adopted or loans are issued.</p>
+<h2 id="c-10">10. Defaults and penalties</h2>
+<ol type="1">
+<li><p>Late monthly savings contributions shall attract an agreed penalty.</p></li>
+<li><p>Failure to make the mandatory monthly contribution shall be treated as a default.</p></li>
+<li><p>Late loan repayments shall attract penalties or additional charges as approved by the group.</p></li>
+<li><p>Repeated defaults may result in suspension of borrowing privileges.</p></li>
+<li><p>Any penalties imposed must be recorded and communicated to the affected member.</p></li>
+<li><p>Members who repeatedly fail to honour their obligations may be subjected to disciplinary measures approved by the group.</p></li>
+</ol>
+<h2 id="c-11">11. Financial transparency and accountability</h2>
+<ol type="1">
+<li><p>All financial transactions must be properly recorded.</p></li>
+<li><p>Every member shall have access to their individual savings balance.</p></li>
+<li><p>Monthly financial statements shall be shared with members.</p></li>
+<li><p>The group shall maintain separate financial records for:</p>
+<ul>
+<li><p><strong>Savings and lending fund:</strong> Member contributions and money available for lending.</p></li>
+<li><p><strong>Interest income:</strong> Interest collected from borrowers.</p></li>
+<li><p><strong>Social fund:</strong> Monthly social contributions and approved social expenditure.</p></li>
+</ul></li>
+<li><p>All withdrawals and payments must be supported by transaction records.</p></li>
+<li><p>The Treasurer shall provide regular financial updates.</p></li>
+<li><p>The group's finances shall be reconciled quarterly.</p></li>
+<li><p>Members shall have the right to raise questions regarding financial records and transactions.</p></li>
+</ol>
+<h2 id="c-12">12. Digital membership and group management application</h2>
+<p>1. The Wealth Builders Circle shall use a dedicated digital application system, currently under development, to support the administration of membership, savings, borrowing and financial reporting.</p>
+<p>2. Each member shall be provided with an individual profile and secure login credentials. Members shall be responsible for keeping their credentials confidential and must promptly report suspected unauthorised access or activity.</p>
+<p>3. Subject to the application's available features, members may use the system to submit monthly payment intentions, view and monitor personal savings balances and contribution history, submit borrowing requests, view loan balances and repayment information, and receive relevant notifications or statements.</p>
+<p>4. A savings or payment intention submitted through the application is a record of the member's intended contribution. It shall not be treated as money received until the payment has been made into the official bank account, verified and recorded.</p>
+<p>5. The application may display the amount currently available in the group's lending pool, based on the latest verified financial records. This figure is indicative and may change as contributions, loan disbursements, repayments, expenses or approved investments are processed.</p>
+<p>6. To promote transparency and accountability, members may be shown other members' total contributions and outstanding borrowing obligations, including accrued interest, in accordance with the group's approved disclosure rules. Unnecessary personal information and confidential member records shall not be disclosed.</p>
+<p>7. Access to information shall be role-based. Each member shall be able to view their own detailed profile and transactions, while authorised office bearers and committee members may access additional information necessary to perform their responsibilities.</p>
+<p>8. Submitting a borrowing request through the application does not guarantee approval. All borrowing requests remain subject to the constitution, the approved lending policy, available funds and the decision of the authorised lending committee or members, as applicable.</p>
+<p>9. The application is an administrative and record-keeping tool. It does not replace the official bank account, bank confirmations, approved loan agreements, receipts, meeting resolutions or the group's accounting records.</p>
+<p>10. The group shall take reasonable steps to protect member information, maintain accurate records, restrict access to authorised users and maintain backups. Any correction to a financial record must be traceable and supported by evidence.</p>
+<p>11. The monthly intention screen shall require the member to confirm the compulsory K250 mandatory savings and K50 social contribution (K300 in total) and then indicate any additional intended payments. The member may select additional savings, loan interest, loan principal repayment, or a combined loan payment, as applicable.</p>
+<p>12. The application shall clearly distinguish mandatory savings, social contribution, additional voluntary savings, loan interest due or accumulated, and loan principal repayment. Selecting only mandatory savings and social contribution must not be interpreted as payment of loan interest or principal.</p>
+<p>13. The application shall maintain a monthly suspense schedule showing unpaid interest accrued for each loan month, the associated provisional 80/20 allocations, the eligible members for each month's 20% pool, amounts subsequently collected, amounts released from suspense and any adjustments or write-offs. Accrued interest shall remain separate from cash receipts and from the distribution-suspense ledger.</p>
+<p>14. The intention screen is for planning and payment classification only. It shall not alter a signed loan agreement, change a due date, waive an amount due or automatically approve a payment deferral.</p>
+<h2 id="c-13">13. Bank account and financial transactions</h2>
+<p>1. The group shall operate an official bank account with Zanaco for receiving, holding and disbursing group funds.</p>
+<p>2. All member contributions, loan repayments, investment proceeds and other group receipts shall be paid directly into the official group bank account. Members should not make payments into the personal accounts of office bearers or other members.</p>
+<p>3. All payments and transfers from the group account shall be subject to the bank's mandate and the approval of at least two authorised signatories. No single person shall have sole authority to withdraw or transfer group funds.</p>
+<p>4. The group shall formally appoint its authorised signatories and record any changes through a members' resolution and the bank's required procedures.</p>
+<p>5. Bank statements and transaction confirmations shall be reconciled against the group's records and made available to members through the Treasurer's reports and the application, where available.</p>
+<p>6. Any cash transaction or exception to direct bank transfer must be approved and documented in advance under a procedure adopted by members.</p>
+<h2 id="c-14">14. Investment of group funds</h2>
+<p>1. In addition to lending money to members, the group may consider investing a portion of its available funds in suitable short-term investment opportunities, including government or corporate bonds and other approved securities or interest-generating instruments.</p>
+<p>2. Any proposed investment must be assessed for its risk, expected return, maturity date, liquidity, fees and potential effect on the group's ability to meet its financial obligations and end-of-cycle settlements.</p>
+<p>3. No group funds shall be committed to an investment unless the proposal has been presented to members and approved by a full-membership vote in accordance with the voting procedure adopted by the group. Every member must be given an opportunity to participate and the required approval threshold must be met.</p>
+<p>4. The group shall agree and record the amount to be invested, the investment period, the institution or issuer, the expected return, the risks and the person(s) authorised to execute the transaction.</p>
+<p>5. Investments should be short-term and structured so that funds are available when required for approved lending, end-of-cycle settlements and other group obligations. Long-term or speculative investments shall not be undertaken unless the constitution is amended and members expressly approve them.</p>
+<p>6. All investment income, gains, losses, fees and related transactions shall be recorded separately and reported to members. Investment returns shall belong to the group and shall be allocated or retained in accordance with a distribution or reserve policy approved by members.</p>
+<p>7. The group shall not guarantee investment returns. Members must be informed of material investment risks before voting on a proposal.</p>
+<h2 id="c-15">15. Leadership and management</h2>
+<p>The group shall elect the following office bearers:</p>
+<div class="scroll"><table class="stack">
+
+<thead>
+<tr class="header">
+<th><strong>Position</strong></th>
+<th><strong>Responsibility</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Chairperson</td>
+<td>Provides leadership and oversees group activities (Diana Banda)</td>
+</tr>
+<tr class="even">
+<td>Vice Chairperson</td>
+<td>Assists the Chairperson and acts in their absence (TBA)</td>
+</tr>
+<tr class="odd">
+<td>Treasurer</td>
+<td>Manages financial records and contributions (Andrew Mumba)</td>
+</tr>
+<tr class="even">
+<td>Vice Treasurer</td>
+<td>Manages financial records and contributions (Reuben Nymbili)</td>
+</tr>
+<tr class="odd">
+<td>Secretary</td>
+<td>Maintains records, minutes and membership information (TBA)</td>
+</tr>
+<tr class="even">
+<td>Vice Secretary</td>
+<td>Maintains records, minutes and membership information(TBA)</td>
+</tr>
+<tr class="odd">
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Money management</strong></p>
+<ol type="1">
+<li><p>At least two authorised persons shall approve financial transactions.</p></li>
+<li><p>No single office bearer shall have unrestricted control over group funds.</p></li>
+<li><p>Office bearers shall act in the best interests of all members.</p></li>
+<li><p>Leadership positions shall be subject to periodic review and elections as agreed by members.</p></li>
+</ol>
+<h2 id="c-16">16. Meetings and decision-making</h2>
+<ol type="1">
+<li><p>The group shall hold regular monthly meetings.</p></li>
+<li><p>Members shall participate in important financial and administrative decisions.</p></li>
+<li><p>Decisions shall be made through an agreed voting process.</p></li>
+<li><p>Amendments to this constitution shall require approval through the agreed voting threshold.</p></li>
+<li><p>Meeting minutes shall be maintained by the Secretary.</p></li>
+<li><p>Members shall be informed of important decisions and changes to group arrangements.</p></li>
+</ol>
+<h2 id="c-17">17. End-of-cycle settlement and distribution</h2>
+<ol type="1">
+<li><p>The savings cycle shall run for 12 months.</p></li>
+<li><p>At the end of the cycle, each member's savings shall be reconciled against the group's financial records.</p></li>
+<li><p>All outstanding loans and other financial obligations must be accounted for before settlement.</p></li>
+<li><p>Members shall receive their accumulated savings after the group's financial reconciliation.</p></li>
+<li><p>Interest income and any profits generated through lending shall be distributed or retained in accordance with a profit-sharing arrangement approved by members.</p></li>
+<li><p>The social fund shall be reconciled separately and dealt with according to the group's agreed welfare and distribution policy.</p></li>
+<li><p>No distribution shall be made without proper financial reconciliation and approval.</p></li>
+<li><p>Members may collectively agree to start a new savings cycle after the completion of the existing cycle.</p></li>
+</ol>
+<h2 id="c-18">18. Dispute resolution</h2>
+<ol type="1">
+<li><p>Members shall first attempt to resolve disagreements internally through discussion.</p></li>
+<li><p>Unresolved matters shall be presented to the Chairperson and committee.</p></li>
+<li><p>Where necessary, the matter shall be presented to the entire membership for a decision.</p></li>
+<li><p>All members shall be treated fairly and respectfully.</p></li>
+<li><p>Decisions shall be guided by this constitution and the collective interests of the group.</p></li>
+</ol>
+<h2 id="c-19">19. Dissolution of the group</h2>
+<ol type="1">
+<li><p>The group may only be dissolved through a formal resolution approved by members.</p></li>
+<li><p>All outstanding loans and financial liabilities shall be reconciled.</p></li>
+<li><p>Outstanding obligations shall be settled before distribution of remaining funds.</p></li>
+<li><p>Members' savings shall be accounted for and distributed according to their individual balances and the agreed settlement procedure.</p></li>
+<li><p>A final financial statement shall be presented to members.</p></li>
+</ol>
+<h2 id="c-20">20. Member acknowledgement and acceptance</h2>
+<p>By joining the Wealth Builders Circle, every member confirms that they:</p>
+<ul>
+<li><p>Have read and understood this constitution.</p></li>
+<li><p>Agree to make the required monthly contributions.</p></li>
+<li><p>Understand the monthly savings window of the 22nd to the 5th.</p></li>
+<li><p>Accept the penalties associated with late contributions and defaults.</p></li>
+<li><p>Understand that savings are locked for the full 12-month cycle and cannot be voluntarily withdrawn midway.</p></li>
+<li><p>Agree to comply with the borrowing and repayment conditions approved by the group.</p></li>
+</ul>
+<p>Understand the monthly 12% compounding proposal, the 80/20 interest allocation method, and the treatment of unpaid interest and provisional allocations held in suspense, subject to final member approval.</p>
+<ul>
+<li><p>Commit to acting honestly, responsibly and in the collective interest of the group.</p></li>
+</ul>
+<p><strong>Member's Full Name:</strong> __________________________</p>
+<p><strong>National Registration Card Number:</strong> __________________________</p>
+<p><strong>Contact Number:</strong> __________________________</p>
+<p><strong>Signature:</strong> __________________________</p>
+<p><strong>Date:</strong> __________________________</p>
+<h3>Constitution status: draft</h3>
+<p>This constitution shall become effective upon discussion, approval and adoption by the founding members during the first official meeting of the Wealth Builders Circle.</p></template>
 <script src="config.js"></script>
 <script>
 {
@@ -251,10 +702,10 @@ function render(){
  renderClock();
  if(!me){$('#tabs').innerHTML='';renderSignIn();return}
  const tabs=[['home','My account'],['save','Save'],['repay','Repay loan'],['loans','Loans'],['group','Group'],['stmt','Statement']];
- if(officer())tabs.push(['approve','Approvals']);if(has('treasurer')||has('admin'))tabs.push(['treas','Treasurer']);if(has('admin')||has('chair'))tabs.push(['admin','Admin']);
+ if(officer())tabs.push(['approve','Approvals']);if(has('treasurer')||has('admin'))tabs.push(['treas','Treasurer']);if(has('admin')||has('chair'))tabs.push(['admin','Admin']);tabs.push(['const','Constitution']);
  if(!tabs.some(t=>t[0]===tab))tab='home';
  $('#tabs').innerHTML=tabs.map(([k,l])=>`<button data-act="tab" data-k="${k}" class="${k===tab?'on':''}">${l}</button>`).join('');
- const c=calc();const f={home:vHome,save:vSave,repay:vRepay,loans:vLoans,group:vGroup,stmt:vStmt,approve:vApprove,treas:vTreas,admin:vAdmin}[tab];
+ const c=calc();const f={home:vHome,save:vSave,repay:vRepay,loans:vLoans,group:vGroup,stmt:vStmt,approve:vApprove,treas:vTreas,admin:vAdmin,const:vConst}[tab];
  $('#main').innerHTML=f(c);
 }
 function renderClock(){const s=st(),w=win(s.date);$('#clock').innerHTML=(practice?'<span class="chip open">Practice mode: saved on this device only</span>':'')+`<span>Test date <b>${dName(s.date)}</b></span>`+(w.open?`<span class="chip open">Window open for ${mName(w.month)}, closes ${dName(w.closes)}</span>`:`<span class="chip">Window for ${mName(w.month)} opens ${dName(w.opens)}</span>`)+(busy?'<span class="chip">Running month jobs…</span>':'')+(me?`<span class="chip">${esc(me.name)}</span><button class="btn ghost" data-act="signout" style="min-height:36px;padding:4px 12px">Sign out</button>`:'')}
@@ -367,6 +818,9 @@ function vAdmin(c){const s=st(),w=win(s.date);
  ${has('admin')?`<div class="card"><h3>Reset test data</h3><p class="small">Deletes all payments, loans and intentions, and puts the clock back to 10 Dec 2026. Members stay.</p><div class="row"><input id="rs" placeholder="Type RESET" style="max-width:180px"><button class="btn warn" data-act="reset">Reset</button></div></div>`:''}
  <p class="small muted">Records stored in: ${backend==='firebase'?'Firebase (shared)':backend==='claude'?'Claude artifact database (shared)':'this device only (practice)'}.</p>`}
 
+function vConst(){const t=id=>{const e=document.getElementById(id);return e?e.innerHTML:''};
+ return `<div class="card"><span class="draft">Draft</span><h2 style="margin-bottom:6px">Constitution</h2><p class="small muted">Draft constitution, membership rules and interest distribution policy of the Wealth Builders Circle. Used as the interim reference until members approve and adopt it at the first official meeting. While testing, the app calculates with the temporary rules listed under "Rules used in this test version".</p><details class="tocbox"><summary>Jump to a section</summary><nav class="toc" aria-label="Sections">${t('constitution-nav')}</nav></details></div><article class="card doc">${t('constitution')}</article>`}
+
 /* ---------- actions ---------- */
 const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
 const A={
@@ -384,6 +838,7 @@ const A={
   const m={id:rid(),name:n,pin:p,roles:['member','admin','committee'],joinMonth:'2027-01',active:true,ts:stamp()};putDoc('members',S.members,m);
   S.st=init;me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}render()},
  reload:()=>location.reload(),
+ sec:d=>{const x=document.querySelector('.tocbox');if(x)x.open=false;const e=document.getElementById(d.k);if(e)e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})},
  pin:()=>{const p=val('newpin');if(p.length<4)return toast('Use at least 4 digits',1);upd('members',me,{pin:p});toast('PIN changed')},
  intentSave:()=>{const s=st(),w=win(s.date);const x=Math.max(0,+val('pi-x')||0),base=+$('#pi-t').dataset.base;putDoc('intentions',S.intents,{id:rid(),kind:'save',mid:me.id,month:w.month,extra:x,loan:0,total:Math.round((base+x)*100)/100,status:'submitted',date:s.date,ts:stamp()});toast('Savings intention sent to the treasurer');render()},
  intentLoan:()=>{const s=st(),w=win(s.date),t=$('#rp-t'),mode=(document.querySelector('input[name=rp-l]:checked')||{}).value;const amt=mode==='int'?+t.dataset.int:mode==='all'?+t.dataset.bal:Math.max(0,+val('rp-a')||0);if(!(amt>0))return toast('Enter an amount',1);putDoc('intentions',S.intents,{id:rid(),kind:'loan',mid:me.id,month:w.month,extra:0,loan:amt,total:Math.round(amt*100)/100,status:'submitted',date:s.date,ts:stamp()});toast('Repayment intention sent to the treasurer');render()},
@@ -407,7 +862,7 @@ const A={
  addmem:()=>{const n=val('nm-n');if(!n)return toast('Enter a name',1);const w=win(st().date);const m={id:rid(),name:n,phone:val('nm-ph'),kinName:val('nm-kn'),kinPhone:val('nm-kp'),pin:val('nm-p')||'1234',roles:['member'],joinMonth:w.month,active:true,ts:stamp()};putDoc('members',S.members,m);if(document.getElementById('nm-f').checked)addTxn({type:'REG',mid:m.id,amt:250,date:st().date,note:'Registration fee'});toast(n+' added');render()},
  reset:async()=>{if(val('rs')!=='RESET')return toast('Type RESET to confirm',1);busy=true;render();const del=(coll,arr)=>arr.forEach(o=>W(()=>db.collection(coll).doc(o.id).delete()));del('txns',S.txns);del('loans',S.loans);del('intentions',S.intents);S.txns=[];S.loans=[];S.intents=[];saveState({date:'2026-12-10',opened:{},closed:{}});await q;busy=false;flush();toast('Test data cleared')}
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const f=A[b.dataset.act];if(f)f(b.dataset,b)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;if(b.tagName==='A')e.preventDefault();const f=A[b.dataset.act];if(f)f(b.dataset,b)});
 document.addEventListener('input',e=>{if(!e.target.closest('[data-act-in]'))return;const t=$('#pi-t');if(t)t.textContent=K(+t.dataset.base+Math.max(0,+val('pi-x')||0));const r=$('#rp-t');if(r){const mode=(document.querySelector('input[name=rp-l]:checked')||{}).value;r.textContent=K(mode==='int'?+r.dataset.int:mode==='all'?+r.dataset.bal:Math.max(0,+val('rp-a')||0))}});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.actCh==='stmt'){stmtMonth=t.value;render()}if(t.dataset.actCh==='grp'){grpMonth=t.value;render()}if(t.dataset.actCh==='role'){const m=S.members.find(x=>x.id===t.dataset.id);if(!m||m.id===me.id){render();return toast('You can\'t change your own roles',1)}let r=(m.roles||[]).filter(x=>x!==t.dataset.r);if(t.checked)r.push(t.dataset.r);if(!r.includes('member'))r.unshift('member');upd('members',m,{roles:r});toast('Roles updated')}});
 start();
