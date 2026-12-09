@@ -42,3 +42,4 @@ This is still the **test version**: PIN sign-in, a simulated clock, and rules th
 - replace PINs with real sign-in (Firebase email or phone sign-in, one account per member),
 - tighten `firestore.rules` so members only write their own intentions and only officers confirm payments,
 - switch the test clock to the real date.
+
