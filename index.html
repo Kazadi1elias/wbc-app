@@ -217,19 +217,28 @@ async function firebaseDb(cfg){const b='https://www.gstatic.com/firebasejs/10.14
  await loadScript(b+'firebase-app-compat.js');await loadScript(b+'firebase-auth-compat.js');await loadScript(b+'firebase-firestore-compat.js');
  if(!firebase.apps.length)firebase.initializeApp(cfg);
  const auth=firebase.auth();await new Promise(r=>{const u=auth.onAuthStateChanged(()=>{u();r()})});if(!auth.currentUser)await auth.signInAnonymously();
- const fs=firebase.firestore();try{fs.settings({ignoreUndefinedProperties:true})}catch(e){}
+ const fs=firebase.firestore();
+ /* iPhones and iPads (Safari) often can't hold Firestore's streaming connection: use long polling there. */
+ const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ try{fs.settings(ios?{ignoreUndefinedProperties:true,experimentalForceLongPolling:true}:{ignoreUndefinedProperties:true,experimentalAutoDetectLongPolling:true})}catch(e){}
  try{await fs.enablePersistence({synchronizeTabs:true})}catch(e){}
  return fs}
 
 /* ---------- loading ---------- */
 async function start(){
- const timer=setTimeout(()=>{if(!S.ready.st)$('#main').innerHTML='<div class="card"><h2>Still connecting</h2><p class="muted">The shared records are taking long to load. Check your connection, then open the app again.</p></div>'},10000);
- const fail=(h,e)=>{clearTimeout(timer);$('#main').innerHTML='<div class="card"><h2></h2><p class="muted"></p></div>';$('#main h2').textContent=h;$('#main .muted').textContent=String(e&&e.message||e)};
+ const retryBtn='<p><button class="btn" data-act="reload">Try again</button></p>';
+ const timer=setTimeout(()=>{if(!S.ready.st)$('#main').innerHTML='<div class="card"><h2>Still connecting</h2><p class="muted">The shared records are taking long to load. Check your connection, then try again.</p>'+retryBtn+'</div>'},12000);
+ const fail=(h,e)=>{clearTimeout(timer);$('#main').innerHTML='<div class="card"><h2></h2><p class="muted"></p>'+retryBtn+'</div>';$('#main h2').textContent=h;$('#main .muted').textContent=String(e&&e.message||e)};
  if(typeof claude!=='undefined'){try{db=await claude.use('db');backend='claude'}catch(e){db=null}}
- if(!db&&window.WBC_FIREBASE&&window.WBC_FIREBASE.apiKey){try{db=await firebaseDb(window.WBC_FIREBASE);backend='firebase'}catch(e){return fail('Could not connect to the group\'s records',e)}}
+ if(!db&&window.WBC_FIREBASE&&window.WBC_FIREBASE.apiKey){
+  /* Try twice before giving up: a first-load hiccup (common on iPhones) usually clears on the second attempt. */
+  for(let i=0;i<2&&!db;i++){try{db=await firebaseDb(window.WBC_FIREBASE);backend='firebase'}catch(e){if(i===1)return fail('Could not connect to the group\'s records',e);await new Promise(r=>setTimeout(r,2000))}}}
  if(!db){practice=true;backend='practice';db=localDb()}
  const err=e=>fail('Could not load the records',e);
- db.doc('meta/state').onSnapshot(sn=>{clearTimeout(timer);S.ready.st=1;const v=sn.exists?{...sn.data()}:null;if(pending||busy)incoming.st=v;else{S.st=v;render()}},err);
+ db.doc('meta/state').onSnapshot(sn=>{
+  /* An empty answer from the phone's own offline copy is not "no group yet": wait for the server. */
+  if(!sn.exists&&sn.metadata&&sn.metadata.fromCache)return;
+  clearTimeout(timer);S.ready.st=1;const v=sn.exists?{...sn.data()}:null;if(pending||busy)incoming.st=v;else{S.st=v;render()}},err);
  const sub=(c,key)=>db.collection(c).onSnapshot(sn=>{S.ready[key]=1;take(key,sn.docs.map(d=>({id:d.id,...d.data()})))},err);
  sub('members','members');sub('loans','loans');sub('intentions','intents');sub('txns','txns');
 }
@@ -364,8 +373,17 @@ const A={
  tab:d=>{tab=d.k;render();window.scrollTo(0,0)},
  signout:()=>{me=null;meId=null;try{localStorage.removeItem('wbc-me')}catch(e){}render()},
  signin:()=>{const m=S.members.find(x=>x.id===val('si-m'));if(!m||String(m.pin)!==val('si-p'))return toast('Wrong PIN',1);me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}tab='home';render()},
- setup:()=>{const n=val('su-n'),p=val('su-p');if(!n||!p)return toast('Enter a name and PIN',1);const m={id:rid(),name:n,pin:p,roles:['member','admin','committee'],joinMonth:'2027-01',active:true,ts:stamp()};putDoc('members',S.members,m);
-  S.st={date:'2026-12-10',rate:.12,mand:250,social:50,penalty:25,cap:2.5,approvals:2,deadline:'2027-11-30',opened:{},closed:{}};W(()=>db.doc('meta/state').set({...S.st}));me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}render()},
+ setup:async(d,b)=>{const n=val('su-n'),p=val('su-p');if(!n||!p)return toast('Enter a name and PIN',1);
+  const init={date:'2026-12-10',rate:.12,mand:250,social:50,penalty:25,cap:2.5,approvals:2,deadline:'2027-11-30',opened:{},closed:{}};
+  if(backend==='firebase'){
+   /* Setup lock: create the group only if the server confirms none exists, in one atomic step. */
+   if(b)b.disabled=true;
+   try{await db.runTransaction(async t=>{const ref=db.doc('meta/state');const cur=await t.get(ref);if(cur.exists)throw new Error('EXISTS');t.set(ref,init)})}
+   catch(e){if(b)b.disabled=false;return toast(e&&e.message==='EXISTS'?'The group is already set up. Refresh the app and sign in.':'Could not reach the group\'s records. Check your connection and try again.',1)}}
+  else W(()=>db.doc('meta/state').set({...init}));
+  const m={id:rid(),name:n,pin:p,roles:['member','admin','committee'],joinMonth:'2027-01',active:true,ts:stamp()};putDoc('members',S.members,m);
+  S.st=init;me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}render()},
+ reload:()=>location.reload(),
  pin:()=>{const p=val('newpin');if(p.length<4)return toast('Use at least 4 digits',1);upd('members',me,{pin:p});toast('PIN changed')},
  intentSave:()=>{const s=st(),w=win(s.date);const x=Math.max(0,+val('pi-x')||0),base=+$('#pi-t').dataset.base;putDoc('intentions',S.intents,{id:rid(),kind:'save',mid:me.id,month:w.month,extra:x,loan:0,total:Math.round((base+x)*100)/100,status:'submitted',date:s.date,ts:stamp()});toast('Savings intention sent to the treasurer');render()},
  intentLoan:()=>{const s=st(),w=win(s.date),t=$('#rp-t'),mode=(document.querySelector('input[name=rp-l]:checked')||{}).value;const amt=mode==='int'?+t.dataset.int:mode==='all'?+t.dataset.bal:Math.max(0,+val('rp-a')||0);if(!(amt>0))return toast('Enter an amount',1);putDoc('intentions',S.intents,{id:rid(),kind:'loan',mid:me.id,month:w.month,extra:0,loan:amt,total:Math.round(amt*100)/100,status:'submitted',date:s.date,ts:stamp()});toast('Repayment intention sent to the treasurer');render()},
