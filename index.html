@@ -554,7 +554,7 @@ const PHASE='Onboarding';
 
 const S={st:null,members:[],loans:[],intents:[],txns:[],ready:{}};
 let meId=null;try{meId=localStorage.getItem('wbc-me')}catch(e){}
-let db=null,me=null,tab='home',busy=false,pending=0,incoming={},stmtMonth=null,showAll=false,grpMonth=null,rewindTo=null;
+let guest='',db=null,me=null,tab='home',busy=false,pending=0,incoming={},stmtMonth=null,showAll=false,grpMonth=null,rewindTo=null;
 const has=r=>me&&(me.roles||[]).includes(r);
 const officer=()=>['committee','treasurer','chair','admin'].some(has);
 
@@ -711,7 +711,7 @@ function render(){
  if(!S.st){renderSetup();return}
  me=S.members.find(m=>m.id===meId)||null;
  renderClock();
- if(!me){$('#tabs').innerHTML='';renderSignIn();return}
+ if(!me){$('#tabs').innerHTML='';if(guest==='const'){renderGuestConst();return}renderSignIn();return}
  const tabs=[['home','My account'],['save','Save'],['repay','Repay loan'],['loans','Loans'],['group','Group'],['stmt','Statement']];
  if(officer())tabs.push(['approve','Approvals']);if(has('treasurer')||has('admin'))tabs.push(['treas','Treasurer']);if(has('admin')||has('chair'))tabs.push(['admin','Admin']);tabs.push(['const','Constitution']);
  if(!tabs.some(t=>t[0]===tab))tab='home';
@@ -722,7 +722,8 @@ function render(){
 function renderClock(){const s=st(),w=win(s.date);$('#clock').innerHTML=(practice?'<span class="chip practice">Practice mode: saved on this device only</span>':'')+`<span>Test date <b>${dName(s.date)}</b></span>`+(w.open?`<span class="chip open">Window open for ${mName(w.month)}, closes ${dName(w.closes)}</span>`:`<span class="chip">Window for ${mName(w.month)} opens ${dName(w.opens)}</span>`)+(busy?'<span class="chip">Running month jobs…</span>':'')+(me?`<span class="chip">${esc(me.name)}</span><button class="btn ghost" data-act="signout" style="min-height:36px;padding:4px 12px">Sign out</button>`:'')}
 function renderSetup(){$('#tabs').innerHTML='';$('#clock').innerHTML='';$('#main').innerHTML=`<div class="card"><h2>Set up the group</h2><p class="muted">No records yet. Create the first admin member to start testing.</p><div class="two"><div><label for="su-n">Your name</label><input id="su-n"></div><div><label for="su-p">Choose a 4-digit test PIN</label><input id="su-p" inputmode="numeric" maxlength="6"></div></div><p><button class="btn" data-act="setup">Create group</button></p></div>`}
 function practiceNote(){const inClaude=typeof claude!=='undefined';return `<div class="note"><b>You're in practice mode.</b> ${inClaude?'You aren\'t signed in to claude.ai, so you':'This copy of the app isn\'t connected to the group\'s shared records yet, so you'} get your own private copy of the group, saved on this device. You can try everything (all roles, the test clock), but nobody else sees your changes. ${inClaude?'To test together with others, sign in to claude.ai and ask Kazadi to invite you.':'Ask Kazadi for the shared version of the app.'} <button class="btn ghost" data-act="wipe" style="margin-top:8px">Start practice over</button></div>`}
-function renderSignIn(){$('#main').innerHTML=(practice?practiceNote():'')+`<div class="card"><h2>Sign in</h2><p class="muted small">Test sign-in only: pick your member profile and enter its PIN. PINs are visible to anyone with access to the records, so don't reuse a real one.</p><label for="si-m">Member</label><select id="si-m">${S.members.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select><label for="si-p">PIN</label><input id="si-p" type="password" inputmode="numeric" maxlength="6"><p><button class="btn" data-act="signin">Sign in</button></p></div>`+installCard()+rulesCard()}
+function renderSignIn(){$('#main').innerHTML=(practice?practiceNote():'')+`<div class="card"><h2>Sign in</h2><p class="muted small">Test sign-in only: pick your member profile and enter its PIN. PINs are visible to anyone with access to the records, so don't reuse a real one.</p><label for="si-m">Member</label><select id="si-m">${S.members.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select><label for="si-p">PIN</label><input id="si-p" type="password" inputmode="numeric" maxlength="6"><div class="row" style="margin-top:14px"><button class="btn" data-act="signin">Sign in</button><button class="btn ghost" data-act="guest" data-k="const">View constitution</button></div></div>`+installCard()+rulesCard()}
+function renderGuestConst(){$('#main').innerHTML='<div class="row"><button class="btn ghost" data-act="guest" data-k="">Back to sign in</button></div>'+vConst()+'<div class="row"><button class="btn ghost" data-act="guest" data-k="">Back to sign in</button></div>'}
 function installCard(){if(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)return'';if(typeof claude!=='undefined')return'';return `<details class="card"><summary>Install this app on your phone</summary><ul><li><b>Android (Chrome):</b> tap ⋮ then <b>Install app</b> or <b>Add to Home screen</b>.</li><li><b>iPhone (Safari):</b> tap the Share button, then <b>Add to Home Screen</b>.</li><li><b>Computer (Chrome or Edge):</b> click the install icon at the right of the address bar.</li></ul></details>`}
 function rulesCard(){const s=st();return `<details class="card"><summary>Rules used in this test version</summary><ul>
 <li>Every month: K${s.mand} mandatory savings plus K${s.social} social (K${s.mand+s.social}), paid in the window from the 22nd to the 5th. That window counts for the coming month.</li>
@@ -836,8 +837,8 @@ function vConst(){const t=id=>{const e=document.getElementById(id);return e?e.in
 const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
 const A={
  tab:d=>{tab=d.k;render();window.scrollTo(0,0)},
- signout:()=>{me=null;meId=null;try{localStorage.removeItem('wbc-me')}catch(e){}render()},
- signin:()=>{const m=S.members.find(x=>x.id===val('si-m'));if(!m||String(m.pin)!==val('si-p'))return toast('Wrong PIN',1);me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}tab='home';render()},
+ signout:()=>{guest='';me=null;meId=null;try{localStorage.removeItem('wbc-me')}catch(e){}render()},
+ signin:()=>{const m=S.members.find(x=>x.id===val('si-m'));if(!m||String(m.pin)!==val('si-p'))return toast('Wrong PIN',1);me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}guest='';tab='home';render()},
  setup:async(d,b)=>{const n=val('su-n'),p=val('su-p');if(!n||!p)return toast('Enter a name and PIN',1);
   const init={date:'2026-12-10',rate:.12,mand:250,social:50,penalty:25,cap:2.5,approvals:2,deadline:'2027-11-30',opened:{},closed:{}};
   if(backend==='firebase'){
@@ -849,6 +850,7 @@ const A={
   const m={id:rid(),name:n,pin:p,roles:['member','admin','committee'],joinMonth:'2027-01',active:true,ts:stamp()};putDoc('members',S.members,m);
   S.st=init;me=m;meId=m.id;try{localStorage.setItem('wbc-me',m.id)}catch(e){}render()},
  reload:()=>location.reload(),
+ guest:d=>{guest=d.k||'';render();window.scrollTo(0,0)},
  sec:d=>{const x=document.querySelector('.tocbox');if(x)x.open=false;const e=document.getElementById(d.k);if(e)e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})},
  pin:()=>{const p=val('newpin');if(p.length<4)return toast('Use at least 4 digits',1);upd('members',me,{pin:p});toast('PIN changed')},
  intentSave:()=>{const s=st(),w=win(s.date);const x=Math.max(0,+val('pi-x')||0),base=+$('#pi-t').dataset.base;putDoc('intentions',S.intents,{id:rid(),kind:'save',mid:me.id,month:w.month,extra:x,loan:0,total:Math.round((base+x)*100)/100,status:'submitted',date:s.date,ts:stamp()});toast('Savings intention sent to the treasurer');render()},

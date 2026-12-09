@@ -1,6 +1,6 @@
 // Wealth Builders Circle service worker.
 // Bump VERSION whenever you upload changed files, so phones pick up the update.
-const VERSION = 'wbc-v5';
+const VERSION = 'wbc-v6';
 const SHELL = [
   './',
   './index.html',
