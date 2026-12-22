@@ -750,7 +750,10 @@ async function bootUser(u){
  const email=(u.email||'').toLowerCase();
  try{
   const a=await db.doc('access/'+email).get();
-  if(!a.exists){const g=await db.doc('meta/state').get();authView=g.exists?'notmember':'setup';return render()}
+  if(!a.exists||a.data().active===false){
+   /* Only members and the founder may read the group record; anyone else is refused, which means "not a member". */
+   let g=null;try{g=await db.doc('meta/state').get()}catch(x){if(!x||x.code!=='permission-denied')throw x}
+   authView=(!a.exists&&g&&!g.exists)?'setup':'notmember';return render()}
   acc=a.data();meId=acc.mid;authView=null;render();
   const t2=setTimeout(()=>{if(!S.ready.st)startFail('Still connecting','The shared records are taking long to load. Check your connection, then try again.')},15000);
   subscribeAll(e=>startFail('Could not load the records',e),t2);
@@ -921,8 +924,8 @@ const A={
    const m={name:n,email,roles,joinMonth:win(t).month,active:true,ts:stamp()};
    if(b)b.disabled=true;
    /* One atomic step: create the group only if none exists, with you as the first admin. */
-   try{await db.runTransaction(async tr=>{const ref=db.doc('meta/state');const cur=await tr.get(ref);if(cur.exists)throw new Error('EXISTS');tr.set(ref,init);tr.set(db.doc('members/'+id),m);tr.set(db.doc('access/'+email),{mid:id,roles})})}
-   catch(e){if(b)b.disabled=false;return toast(e&&e.message==='EXISTS'?'The group is already set up. Ask an admin to add your email.':'Could not create the group: '+(e&&e.message||e),1)}
+   try{await db.runTransaction(async tr=>{const ref=db.doc('meta/state');const cur=await tr.get(ref);if(cur.exists)throw new Error('EXISTS');tr.set(ref,init);tr.set(db.doc('members/'+id),m);tr.set(db.doc('access/'+email),{mid:id,roles,active:true})})}
+   catch(e){if(b)b.disabled=false;return toast(e&&e.message==='EXISTS'?'The group is already set up. Ask an admin to add your email.':e&&e.code==='permission-denied'?'Only the founder email written in the database rules can create the group.':'Could not create the group: '+(e&&e.message||e),1)}
    toast('Group created. You are the first admin.');return bootUser(fbUser)}
   const n=val('su-n'),p=val('su-p');if(!n||!p)return toast('Enter a name and PIN',1);
   const init={date:'2026-12-10',rate:.12,mand:250,social:50,penalty:25,cap:2.5,approvals:2,deadline:'2027-11-30',opened:{},closed:{}};
@@ -968,7 +971,8 @@ const A={
   if(PROD()){if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return toast('Enter the member\'s email address',1);if(S.members.some(x=>(x.email||'').toLowerCase()===email))return toast('That email is already on the member list',1)}
   const m={id:rid(),name:n,phone:val('nm-ph'),kinName:val('nm-kn'),kinPhone:val('nm-kp'),roles:['member'],joinMonth:w.month,active:true,ts:stamp()};
   if(PROD())m.email=email;else m.pin=val('nm-p')||'1234';
-  putDoc('members',S.members,m);if(PROD())W(()=>db.doc('access/'+email).set({mid:m.id,roles:m.roles}));
+  if(PROD()){S.members.push(m);const{id,...data}=m;W(()=>{const bt=db.batch();bt.set(db.collection('members').doc(id),data);bt.set(db.doc('access/'+email),{mid:id,roles:m.roles,active:true});return bt.commit()})}
+  else putDoc('members',S.members,m);
   if(document.getElementById('nm-f').checked)addTxn({type:'REG',mid:m.id,amt:250,date:st().date,note:'Registration fee'});
   toast(PROD()?n+' added. They can now create their account with '+email:n+' added');render()},
  reset:async()=>{if(val('rs')!=='RESET')return toast('Type RESET to confirm',1);busy=true;render();const del=(coll,arr)=>arr.forEach(o=>W(()=>db.collection(coll).doc(o.id).delete()));del('txns',S.txns);del('loans',S.loans);del('intentions',S.intents);S.txns=[];S.loans=[];S.intents=[];saveState({date:'2026-12-10',opened:{},closed:{}});await q;busy=false;flush();toast('Test data cleared')}
@@ -977,7 +981,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 document.addEventListener('submit',e=>{const f=e.target.closest('[data-act-submit]');if(!f)return;e.preventDefault();const fn=A[f.dataset.actSubmit];if(fn)fn(f.dataset,f)});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&PROD()&&S.st&&S.stSaved&&!busy){S.st.date=effDate(S.stSaved);jobsTried=false;render()}});
 document.addEventListener('input',e=>{if(!e.target.closest('[data-act-in]'))return;const t=$('#pi-t');if(t)t.textContent=K(+t.dataset.base+Math.max(0,+val('pi-x')||0));const r=$('#rp-t');if(r){const mode=(document.querySelector('input[name=rp-l]:checked')||{}).value;r.textContent=K(mode==='int'?+r.dataset.int:mode==='all'?+r.dataset.bal:Math.max(0,+val('rp-a')||0))}});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.actCh==='stmt'){stmtMonth=t.value;render()}if(t.dataset.actCh==='grp'){grpMonth=t.value;render()}if(t.dataset.actCh==='role'){const m=S.members.find(x=>x.id===t.dataset.id);if(!m||m.id===me.id){render();return toast('You can\'t change your own roles',1)}let r=(m.roles||[]).filter(x=>x!==t.dataset.r);if(t.checked)r.push(t.dataset.r);if(!r.includes('member'))r.unshift('member');upd('members',m,{roles:r});if(PROD()&&m.email)W(()=>db.doc('access/'+m.email.toLowerCase()).set({mid:m.id,roles:r},{merge:true}));toast('Roles updated')}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.actCh==='stmt'){stmtMonth=t.value;render()}if(t.dataset.actCh==='grp'){grpMonth=t.value;render()}if(t.dataset.actCh==='role'){const m=S.members.find(x=>x.id===t.dataset.id);if(!m||m.id===me.id){render();return toast('You can\'t change your own roles',1)}let r=(m.roles||[]).filter(x=>x!==t.dataset.r);if(t.checked)r.push(t.dataset.r);if(!r.includes('member'))r.unshift('member');if(PROD()&&m.email){Object.assign(m,{roles:r});W(()=>{const bt=db.batch();bt.update(db.collection('members').doc(m.id),{roles:r});bt.set(db.doc('access/'+m.email.toLowerCase()),{mid:m.id,roles:r},{merge:true});return bt.commit()})}else upd('members',m,{roles:r});toast('Roles updated')}});
 start();
 /* Offline support and install: only where service workers are allowed (not inside the Claude viewer). */
 try{if('serviceWorker' in navigator&&typeof claude==='undefined'&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}

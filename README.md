@@ -43,7 +43,7 @@ Do these **in this order**. Steps 1 to 3 are in the Firebase console (https://co
 
 1. **Turn on email sign-in.** Authentication > Sign-in method: enable **Email/Password** (the first switch only, not "Email link"). Then open **Anonymous** and disable it.
 2. **Clear the test data.** Firestore Database > Data: for each collection (`meta`, `members`, `loans`, `intentions`, `txns`, and `access` if it exists), open the ⋮ menu > **Delete collection**. The database should be empty.
-3. **Publish the live rules.** Firestore Database > Rules: replace everything with the contents of `firestore.rules`, then **Publish**.
+3. **Publish the live rules.** Firestore Database > Rules: replace everything with the contents of `firestore.rules`. On the line `function founder() { return 'REPLACE_WITH_FOUNDER_EMAIL'; }`, put **your own email in lowercase** between the quotes (only that email can create the group). Then **Publish**.
 4. **Merge the production pull request** on GitHub and wait for the green tick under Actions.
 5. *(Optional)* Authentication > Templates: set the sender name to *Wealth Builders Circle* on the verification and password-reset emails.
 6. **Create the group.** Open the app > **First time here? Create your account** with your own email > open the confirmation email > **Continue** > **Set up the group**. You become the first admin, and records start that day.
@@ -53,6 +53,8 @@ Do these **in this order**. Steps 1 to 3 are in the Firebase console (https://co
 ### How access works
 
 - Anyone can create a login, but they see nothing until **an admin has added their exact email** and they've **confirmed it from their inbox**. The database rules enforce this on every request, not just the app.
+- Only the **founder email** in the rules can create the group, once, and the settings, the founder's member record and their member-list entry must be written together in one step.
+- To remove someone's access, set `active` to `false` on their entry in the `access` collection (console). Nothing is ever deleted.
 - Members can only send their own loan requests and payment intentions. Officers (committee, treasurer, chair, admin) approve loans, confirm payments and write the ledger. Only admins add members or change roles, and nobody can change their own roles. Nothing can be deleted.
 - Forgotten password: **Forgot password?** on the sign-in screen sends a reset link.
 
@@ -67,4 +69,4 @@ On each **22nd** the app charges interest and opens the payment window; on each 
 
 ### Testing the rules
 
-`tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`.
+`tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`. It copies the rules into `tests/` with a test founder email (`kz@x.com`) before running 48 allow/deny cases.

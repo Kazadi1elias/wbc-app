@@ -1,30 +1,42 @@
+// Checks firestore.rules against the Firebase emulator. Run with: npm install && npm test (needs Java 11+).
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import fs from 'node:fs';
-const env=await initializeTestEnvironment({projectId:'wbc-test',firestore:{rules:fs.readFileSync(new URL('../firestore.rules', import.meta.url),'utf8'),host:'127.0.0.1',port:8085}});
+const env=await initializeTestEnvironment({projectId:'wbc-test',firestore:{rules:fs.readFileSync(new URL('./firestore.rules',import.meta.url),'utf8'),host:'127.0.0.1',port:8085}});
 const as=(uid,email,verified=true)=>env.authenticatedContext(uid,{email,email_verified:verified}).firestore();
 const anon=env.unauthenticatedContext().firestore();
-let pass=0,fail=0;const t=async(name,p,expectOk)=>{try{await (expectOk?assertSucceeds(p):assertFails(p));pass++;console.log('ok  ',name)}catch(e){fail++;console.log('FAIL',name,'-',e.message.split('\n')[0])}};
+let pass=0,fail=0;const t=async(name,p,expectOk)=>{try{await (expectOk?assertSucceeds(p):assertFails(p));pass++;console.log('ok  ',name)}catch(e){fail++;console.log('FAIL',name,'-',String(e.message).split('\n')[0])}};
 const st={date:'2026-12-22',rate:.12,mand:250,social:50,penalty:25,cap:2.5,approvals:2,deadline:'2027-11-30',opened:{},closed:{}};
-const kz=as('kz','kz@x.com'),bob=as('bob','bob@x.com'),tre=as('tre','tre@x.com'),evil=as('evil','evil@x.com'),unv=as('unv','bob@x.com',false);
+const kz=as('kz','kz@x.com'),bob=as('bob','bob@x.com'),tre=as('tre','tre@x.com'),evil=as('evil','evil@x.com'),unv=as('unv','bob@x.com',false),kzUnv=as('kz2','kz@x.com',false);
+const setupBatch=(db,email,mid)=>{const b=db.batch();b.set(db.doc('meta/state'),st);b.set(db.doc('members/'+mid),{name:'X',email,roles:['member','admin','committee']});b.set(db.doc('access/'+email),{mid,roles:['member','admin','committee'],active:true});return b.commit()};
 
-// before setup
+// ---- before the group exists ----
+await t('signed-out cannot read group settings',anon.doc('meta/state').get(),false);
 await t('unverified cannot read group settings',unv.doc('meta/state').get(),false);
-await t('signed-out cannot read',anon.doc('meta/state').get(),false);
-const b=kz.batch();b.set(kz.doc('meta/state'),st);b.set(kz.doc('members/m1'),{name:'KZ',email:'kz@x.com',roles:['member','admin','committee']});b.set(kz.doc('access/kz@x.com'),{mid:'m1',roles:['member','admin','committee']});
-await t('first admin sets up the group',b.commit(),true);
-await t('second person cannot re-create group',evil.doc('meta/state').set(st),false);
-await t('stranger cannot add themselves to member list',evil.doc('access/evil@x.com').set({mid:'e',roles:['member','admin']}),false);
+await t('confirmed stranger cannot read group settings',evil.doc('meta/state').get(),false);
+await t('founder can check whether the group exists',kz.doc('meta/state').get(),true);
+await t('confirmed stranger cannot set up the group (full atomic setup)',setupBatch(evil,'evil@x.com','e1'),false);
+await t('confirmed stranger cannot create group settings alone',evil.doc('meta/state').set(st),false);
+await t('founder cannot create group settings alone (must be atomic)',kz.doc('meta/state').set(st),false);
+await t('founder cannot create own member-list entry alone',kz.doc('access/kz@x.com').set({mid:'m1',roles:['member','admin'],active:true}),false);
+await t('unconfirmed founder email cannot set up',setupBatch(kzUnv,'kz@x.com','m1'),false);
+await t('founder sets up the group in one atomic step',setupBatch(kz,'kz@x.com','m1'),true);
+// ---- after setup ----
+await t('second setup is refused, even for the founder',setupBatch(kz,'kz@x.com','m9'),false);
+await t('confirmed stranger still cannot read group settings',evil.doc('meta/state').get(),false);
+await t('stranger cannot add themselves to member list',evil.doc('access/evil@x.com').set({mid:'e',roles:['member','admin'],active:true}),false);
 await t('stranger cannot read members',evil.collection('members').get(),false);
 await t('stranger cannot read ledger',evil.collection('txns').get(),false);
-await t('stranger can check own access entry',evil.doc('access/evil@x.com').get(),true);
-await t('stranger cannot read someone else\'s access entry',evil.doc('access/kz@x.com').get(),false);
-// admin adds members
-await t('admin adds member',kz.doc('members/m2').set({name:'Bob',email:'bob@x.com',roles:['member']}),true);
-await t('admin adds access for member',kz.doc('access/bob@x.com').set({mid:'m2',roles:['member']}),true);
-await kz.doc('members/m3').set({name:'Tre',email:'tre@x.com',roles:['member','treasurer']});await kz.doc('access/tre@x.com').set({mid:'m3',roles:['member','treasurer']});
+await t('stranger can check own member-list entry',evil.doc('access/evil@x.com').get(),true);
+await t("stranger cannot read someone else's member-list entry",evil.doc('access/kz@x.com').get(),false);
+// admin adds members (atomic batch, as the app does)
+{const b=kz.batch();b.set(kz.doc('members/m2'),{name:'Bob',email:'bob@x.com',roles:['member']});b.set(kz.doc('access/bob@x.com'),{mid:'m2',roles:['member'],active:true});await t('admin adds member and member-list entry together',b.commit(),true)}
+{const b=kz.batch();b.set(kz.doc('members/m3'),{name:'Tre',email:'tre@x.com',roles:['member','treasurer']});b.set(kz.doc('access/tre@x.com'),{mid:'m3',roles:['member','treasurer'],active:true});await b.commit()}
 await t('admin cannot change own roles',kz.doc('access/kz@x.com').update({roles:['member']}),false);
+await t('admin cannot delete a member-list entry',kz.doc('access/bob@x.com').delete(),false);
+await t('admin cannot delete a member record',kz.doc('members/m2').delete(),false);
 await t('unverified Bob cannot read',unv.collection('members').get(),false);
 // member
+await t('member reads group settings',bob.doc('meta/state').get(),true);
 await t('member reads members',bob.collection('members').get(),true);
 await t('member reads ledger',bob.collection('txns').get(),true);
 await t('member requests own loan',bob.doc('loans/l1').set({mid:'m2',amount:500,status:'pending'}),true);
@@ -43,6 +55,13 @@ await t('treasurer runs monthly update',tre.doc('meta/state').update({date:'2027
 await t('nobody deletes ledger entries',kz.doc('txns/x2').delete(),false);
 await t('nobody edits ledger entries',kz.doc('txns/x2').update({amt:1}),false);
 await t('nobody deletes loans',kz.doc('loans/l1').delete(),false);
+await t('nobody deletes group settings',kz.doc('meta/state').delete(),false);
 await t('admin promotes a member',kz.doc('access/bob@x.com').set({mid:'m2',roles:['member','committee']},{merge:true}),true);
 await t('promoted member can now approve loans',bob.doc('loans/l1').update({status:'approved'}),true);
+// switching access off instead of deleting
+await t('admin switches off a member\'s access',kz.doc('access/bob@x.com').update({active:false}),true);
+await t('switched-off member cannot read',bob.collection('members').get(),false);
+await t('switched-off member cannot request loans',bob.doc('loans/l4').set({mid:'m2',amount:100,status:'pending'}),false);
+await t('admin switches access back on',kz.doc('access/bob@x.com').update({active:true}),true);
+await t('member can read again',bob.collection('members').get(),true);
 console.log(`\n${pass} passed, ${fail} failed`);await env.cleanup();process.exit(fail?1:0);
