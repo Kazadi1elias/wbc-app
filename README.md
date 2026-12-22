@@ -68,6 +68,11 @@ On each **22nd** interest is charged and the payment window opens; on each **6th
 - The amounts (K250 savings + K50 social, 12% a month, 2.5× loan cap, K25 penalty, 2 approvals, loans due 30 Nov 2027) are stored in Firestore at `meta/state`. If the group agrees different figures, change them there in the console.
 - Admin tab > **Download backup** saves every record as one file. Keep a copy each month after the window closes.
 
+### Exporting data, member statements and backups by email
+
+- **Export to Excel** (Admin tab, or the Treasurer tab for treasurers): a workbook with sheets for members, the full ledger, loans, payment intentions, monthly interest and group totals. Ready for Excel or Power BI. Admins also get the JSON backup.
+- **Monthly statements and backups by email**: the same server script (`apps-script/Code.gs`) that runs the monthly update also emails every member their own statement after each window closes, and sends the treasurer(s) a full backup then and every Monday. See `apps-script/SETUP.md`.
+
 ### Testing the rules
 
 `tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`. It copies the rules into `tests/` with a test founder email (`kz@x.com`) before running 98 allow/deny cases.

@@ -1,8 +1,12 @@
 /**
  * Wealth Builders Circle: the group's server script (Google Apps Script, free).
  *
- * Every morning between 07:00 and 08:00 (Lusaka time) it runs the monthly update that the app used to run on
- * officers' phones:
+ * Every morning between 07:00 and 08:00 (Lusaka time) it:
+ *   A. runs the monthly update (below), then
+ *   B. once a month's window has closed, emails every active member their own statement and the treasurer(s) a
+ *      full data backup; and on Mondays emails the treasurer(s) the weekly backup.
+ *
+ * A. The monthly update, which the app used to run on officers' phones:
  *   - on each 22nd: charges 12% interest on loan balances and opens the payment window;
  *   - on each 6th: closes the window, records defaults and penalties, and shares the month's interest 80/20;
  *   - and moves the records date to today, and re-opens the app for changes until the next job day starts.
@@ -20,6 +24,11 @@
 // ===== Settings: fill these in =====
 var CONFIG = {
   PROJECT_ID: 'your-firebase-project-id',          // Firebase console > Project settings > Project ID
+  APP_URL: 'https://kazadi1elias.github.io/wbc-app/',
+  SENDER_NAME: 'Wealth Builders Circle',
+  REPLY_TO: '',                                     // optional: e.g. the treasurer's email, for members' questions
+  BACKUP_ALSO_TO: [],                               // optional: extra backup recipients besides the treasurer(s)
+  BACKUP_WEEKDAY: 1,                                // weekly backup day: 1 = Monday ... 7 = Sunday
   TIME_ZONE: 'Africa/Lusaka'
 };
 
@@ -34,9 +43,56 @@ function installDailyTrigger() {
   Logger.log('Daily run installed for 07:00-08:00 ' + CONFIG.TIME_ZONE);
 }
 
-/** The daily job (installed by installDailyTrigger). */
+/** The daily job (installed by installDailyTrigger): the monthly update first, then statements and backups. */
 function dailyRun() {
-  runMonthlyUpdate(false);
+  var updateError = null;
+  try { runMonthlyUpdate(false); } catch (e) { updateError = e; Logger.log('Monthly update failed: ' + e.message); }
+  sendStatementsAndBackups();
+  if (updateError) throw updateError;   // marks the run as failed in Executions (and Google emails you about it)
+}
+
+/** Run by hand to check the emails without sending anything to members: statements and backup come to you only. */
+function sendTestToMe() {
+  var me = Session.getEffectiveUser().getEmail();
+  var data = loadAll();
+  var M = latestClosedMonth(data.st);
+  if (M) statementsFor(data, M).forEach(function (s) {
+    send(me, '[TEST for ' + s.name + ' <' + s.email + '>] ' + s.subject, s.html, s.text);
+  });
+  else Logger.log('No month has closed yet, so there are no statements to test. Sending the backup only.');
+  sendBackup(data, 'test', [me]);
+  Logger.log('Test emails sent to ' + me + (M ? ' for ' + mName(M) : ''));
+}
+
+/** B. Statements for every closed month not yet completed (oldest first, resuming safely), then the close backup.
+ *  A month counts as completed ('done:YYYY-MM') only after all its statements AND the close backup have gone out,
+ *  so a run that stops anywhere is picked up again by the next one. Otherwise, the weekly backup on its day. */
+function sendStatementsAndBackups() {
+  var props = PropertiesService.getScriptProperties();
+  var data = loadAll();
+  var legacy = props.getProperty('statementsSent') || '';         // older versions recorded only the last month
+  var pending = closedMonths(data.st).filter(function (M) { return M > legacy && !props.getProperty('done:' + M); });
+  if (pending.length) {
+    pending.forEach(function (M) {
+      var sent = JSON.parse(props.getProperty('sent:' + M) || '[]');
+      statementsFor(data, M).forEach(function (s) {
+        if (sent.indexOf(s.email) >= 0) return;               // resume safely if a previous run stopped half-way
+        if (MailApp.getRemainingDailyQuota() < 2) throw new Error('Daily email quota reached; the rest go tomorrow.');
+        send(s.email, s.subject, s.html, s.text);
+        sent.push(s.email);
+        props.setProperty('sent:' + M, JSON.stringify(sent));
+      });
+    });
+    sendBackup(data, (pending.length > 1 ? 'the ' + pending.map(mName).join(' and ') + ' windows closed' : 'the ' + mName(pending[0]) + ' window closed'));
+    pending.forEach(function (M) { props.setProperty('done:' + M, today()); });
+    props.setProperty('lastBackup', today());
+    return;
+  }
+  var weekday = Number(Utilities.formatDate(new Date(), CONFIG.TIME_ZONE, 'u'));
+  if (weekday === CONFIG.BACKUP_WEEKDAY && props.getProperty('lastBackup') !== today()) {
+    sendBackup(data, 'weekly backup');
+    props.setProperty('lastBackup', today());
+  }
 }
 
 /** Run by hand to see what the next update would write, without saving anything. */
@@ -264,3 +320,179 @@ function closeWindow(date){const Mo=mOf(date),s=st();if((s.closed||{})[Mo])retur
   for(const id in s20)addTxn({type:'A20',mid:id,month:Mo,amt:s20[id],date,by:'system',note:(grp?'No active loans: shared by all '+nb+' members':'1 of '+nb+' active borrowers')+', 20% pool '+K(p20)});}
  s.closed={...(s.closed||{}),[Mo]:date}}
 // <<< END jobs
+// >>> COPIED FROM index.html: export
+/* Rows for the Excel export: plain numbers (2 decimals) and ISO dates, so they sort and total cleanly in Excel or Power BI. */
+function exportSheets(){const c=calc(),s=st(),G=c.G,r2=n=>Math.round(((+n||0)+Number.EPSILON)*100)/100,byName=(a,b)=>a.name.localeCompare(b.name);
+ const summary=S.members.slice().sort(byName).map(mm=>{const m=c.M[mm.id];return{'Member':mm.name,'Email':mm.email||'','Phone':mm.phone||'','Next of kin':((mm.kinName||'')+' '+(mm.kinPhone||'')).trim(),'Roles':(mm.roles||[]).join(', '),'Joined (month)':mm.joinMonth||'','Active':mm.active!==false?'Yes':'No',
+  'Mandatory savings':r2(m.sav),'Extra savings':r2(m.xsav),'Total savings':r2(m.savings),'Social paid':r2(m.soc),'Loan principal':r2(m.prin),'Loan interest unpaid':r2(m.int),'Loan balance':r2(m.bal),
+  'Contributions owed':r2(m.arrearsTotal),'Penalties owed':r2(m.penOwed),'Missed months':m.defCount,'80% share allocated':r2(m.al80),'80% share cash-backed':r2(m.rel80),'20% share allocated':r2(m.al20),'20% share cash-backed':r2(m.rel20),'20% share used for arrears':r2(m.used20),
+  'Loan limit (2.5x savings, less owed)':r2(m.limit)}});
+ const ledger=txnsSorted().map(t=>({'Date':t.date,'Member':t.mid?nm(t.mid):'Group','Entry':LBL[t.type]||t.type,'Type code':t.type,'For month':t.month||'','Amount':r2(t.amt),'Paid from':t.src==='share'?'20% share':'Cash','Loan ID':t.ref||'','Note':t.note||'','Recorded by':t.by==='system'?'Monthly update':nm(t.by),'Entry ID':t.id}));
+ const loans=S.loans.slice().sort((a,b)=>(a.ts||0)-(b.ts||0)).map(l=>{const x=c.L[l.id]||{prin:0,int:0,bal:0};return{'Requested':l.date,'Member':nm(l.mid),'Amount':r2(l.amount),'Purpose':l.purpose||'','Status':stLbl[l.status]||l.status,'Approved by':(l.approvals||[]).map(nm).join(', '),'Declined reason':l.reason||'','Paid out':l.disbursedAt||'','Repaid':l.closedAt||'','Principal outstanding':r2(x.prin),'Interest unpaid':r2(x.int),'Balance':r2(x.bal),'Loan ID':l.id}});
+ const intents=S.intents.slice().sort((a,b)=>(a.ts||0)-(b.ts||0)).map(i=>({'Sent':i.date,'Member':nm(i.mid),'Type':kindLbl[i.kind]||'Mixed','For month':i.month||'','Planned':r2(i.total),'Extra savings':r2(i.extra),'Status':i.status==='verified'?'Received':'Waiting for treasurer','Received':i.status==='verified'?r2(i.received):'','Confirmed by':i.verifiedBy?nm(i.verifiedBy):'','Confirmed on':i.verifiedAt||''}));
+ const months=[...new Set(Object.keys(G.charged).concat(Object.keys(s.closed||{})))].sort().map(k=>({'Month':k,'Interest charged':r2(G.charged[k]),'Interest collected':r2(G.collected[k]),'Collected %':G.charged[k]?Math.round(G.ratio(k)*1000)/10:'','80% pool':r2(G.a80[k]),'20% pool':r2(G.a20[k]),'Members sharing 20%':(G.elig[k]||[]).length,'Defaults':(G.defs[k]||[]).length,'Window closed on':(s.closed||{})[k]||''}));
+ const group=[['Records up to',s.date],['Lending pool available',r2(G.pool)],['Cash in the bank',r2(G.cash)],['Social fund',r2(G.soc)],['Total member savings',r2(G.savings)],['Loans outstanding: principal',r2(G.prin)],['Loans outstanding: unpaid interest',r2(G.int)],['Interest charged to date',r2(G.chargedTot)],['Interest collected to date',r2(G.collectedTot)],['Interest shares allocated',r2(G.allocTot)],['Interest shares cash-backed',r2(G.releasedTot)],['Members',S.members.length],['Monthly savings (K)',s.mand],['Monthly social (K)',s.social],['Interest a month',s.rate],['Loan cap (x savings)',s.cap],['Late penalty (K)',s.penalty],['Approvals needed',s.approvals],['Loans due by',s.deadline],['Exported on',todayStr()]].map(([a,b])=>({'Item':a,'Value':b}));
+ return[['Members',summary],['Ledger',ledger],['Loans',loans],['Payment intentions',intents],['Monthly interest',months],['Group totals',group]]}
+// <<< END export
+
+// ===== Statements =====
+function closedMonths(st) { return Object.keys(st.closed || {}).sort(); }
+function latestClosedMonth(st) { var k = closedMonths(st); return k.length ? k[k.length - 1] : null; }
+
+/** The records as they stood when month M's window closed, so a statement doesn't change if it's sent a few days late. */
+function asOfClose(d, M) {
+  var close = d.st.closed[M];
+  var closed = {}, opened = {};
+  Object.keys(d.st.closed || {}).forEach(function (k) { if (d.st.closed[k] <= close) closed[k] = d.st.closed[k]; });
+  Object.keys(d.st.opened || {}).forEach(function (k) { if (d.st.opened[k] <= close) opened[k] = d.st.opened[k]; });
+  var loans = d.loans.filter(function (l) { return l.date <= close; }).map(function (l) {
+    var o = JSON.parse(JSON.stringify(l));
+    if (o.disbursedAt && o.disbursedAt > close) { o.status = (o.approvals || []).length >= d.st.approvals ? 'approved' : 'pending'; delete o.disbursedAt; }
+    if (o.closedAt && o.closedAt > close) { o.status = 'active'; delete o.closedAt; }
+    return o;
+  });
+  var st = JSON.parse(JSON.stringify(d.st)); st.date = close; st.closed = closed; st.opened = opened;
+  return { st: st, members: d.members, loans: loans, intents: d.intents.filter(function (i) { return i.date <= close; }), txns: d.txns.filter(function (t) { return t.date <= close; }) };
+}
+
+function statementsFor(data, M) {
+  var snap = asOfClose(data, M);
+  useData(snap);
+  var c = calc(), s = st();
+  var prevClose = (s.closed || {})[mAdd(M, -1)] || '0000-00-00', close = s.closed[M];
+  return S.members.filter(function (mm) { return mm.active !== false && mm.email && (mm.joinMonth || '') <= M; }).map(function (mm) {
+    return buildStatement(mm, c, s, M, prevClose, close);
+  });
+}
+
+function row(label, value, strong) {
+  return '<tr><td style="padding:6px 0;color:#4B5563;border-bottom:1px solid #E6DFCC">' + label + '</td><td style="padding:6px 0;text-align:right;white-space:nowrap;border-bottom:1px solid #E6DFCC;' + (strong ? 'font-weight:800;color:#064E3B' : '') + '">' + value + '</td></tr>';
+}
+function section(title, body) {
+  return '<h3 style="font-size:16px;margin:22px 0 8px;color:#064E3B">' + title + '</h3>' + body;
+}
+
+function buildStatement(mm, c, s, M, prevClose, close) {
+  var m = c.M[mm.id], G = c.G, due = s.mand + s.social;
+  var paidM = Math.min(due, (m.savM[M] || 0) + (m.socM[M] || 0));
+  var missed = m.defs[M];
+  var blocked = m.overCap ? 'blocked: your loan balance is above ' + s.cap + 'x your savings'
+    : m.owed > 0.004 ? 'blocked until you clear the ' + K(m.owed) + ' you owe the group'
+    : m.savings <= 0 ? 'none yet: the limit is based on your savings' : '';
+  var canBorrow = blocked ? 0 : Math.min(m.limit, Math.max(0, G.pool));
+  var entries = txnsSorted().filter(function (t) { return t.mid === mm.id && t.date > prevClose && t.date <= close; });
+  var myLoans = S.loans.filter(function (l) { return l.mid === mm.id && (l.status === 'active' || l.status === 'approved' || l.status === 'pending'); });
+  var next = mAdd(M, 1), opens = M + '-22', closes = next + '-05';
+  var first = (mm.name || '').split(' ')[0];
+
+  var h = '';
+  h += '<div style="background:#F8F5EB;padding:24px 12px;font-family:Manrope,Segoe UI,Arial,sans-serif;color:#1F2937">';
+  h += '<div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #E6DFCC">';
+  h += '<div style="background:#064E3B;color:#F8F5EB;padding:20px 24px"><div style="font-size:20px;font-weight:800">Wealth Builders Circle</div><div style="color:#D4AF37;font-size:13px;font-weight:600">Building Wealth. Together.</div></div>';
+  h += '<div style="padding:22px 24px">';
+  h += '<p style="margin:0 0 4px">Hello ' + esc(first) + ',</p><p style="margin:0 0 16px;color:#4B5563">Here is your statement for <b>' + mName(M) + '</b>, as at ' + dName(close) + ' when the payment window closed.</p>';
+  h += '<div style="background:#D4AF37;border-radius:10px;padding:16px 18px;margin-bottom:8px"><div style="font-size:13px;font-weight:700">You can request a loan of up to</div><div style="font-size:30px;font-weight:800">' + K(canBorrow) + '</div>'
+    + '<div style="font-size:12px">' + (blocked ? 'Loans ' + blocked + '.' : 'Savings ' + K(m.savings) + ' x ' + s.cap + ', minus ' + K(m.bal) + ' owed. Subject to cash in the lending pool.') + '</div></div>';
+
+  h += section('This month', '<table style="width:100%;border-collapse:collapse;font-size:14px">'
+    + row(mName(M) + ' contribution (K' + s.mand + ' savings + K' + s.social + ' social)', K(paidM) + ' of ' + K(due))
+    + (missed ? row('<span style="color:#B3261E">Missed at close (default)</span>', '<span style="color:#B3261E">' + K(missed) + '</span>') : '')
+    + row('80% interest share for ' + mName(M), K(m.a80[M] || 0))
+    + row('20% interest share for ' + mName(M), K(m.a20[M] || 0))
+    + '</table>');
+
+  h += section('Your balances', '<table style="width:100%;border-collapse:collapse;font-size:14px">'
+    + row('Total savings', K(m.savings), true)
+    + row('&nbsp;&nbsp;Mandatory savings', K(m.sav))
+    + row('&nbsp;&nbsp;Extra savings', K(m.xsav))
+    + row('Social contributions paid', K(m.soc))
+    + row('Loan balance', K(m.bal), m.bal > 0)
+    + (m.bal > 0 ? row('&nbsp;&nbsp;Principal', K(m.prin)) + row('&nbsp;&nbsp;Unpaid interest', K(m.int)) : '')
+    + row('Contributions owed', K(m.arrearsTotal))
+    + row('Penalties owed', K(m.penOwed))
+    + row('Missed months so far', String(m.defCount))
+    + '</table>');
+
+  h += section('Your share of interest (whole cycle)', '<table style="width:100%;border-collapse:collapse;font-size:14px">'
+    + row('80% savings share: allocated', K(m.al80)) + row('&nbsp;&nbsp;backed by collected cash', K(m.rel80))
+    + row('20% borrower share: allocated', K(m.al20)) + row('&nbsp;&nbsp;backed by collected cash', K(m.rel20))
+    + (m.used20 ? row('&nbsp;&nbsp;used to cover missed contributions or penalties', K(m.used20)) : '')
+    + '</table><p style="font-size:12px;color:#4B5563;margin:6px 0 0">Shares stay provisional until borrowers\' interest is collected, and are paid out at the end of the cycle.</p>');
+
+  if (myLoans.length) {
+    h += section('Your loans', '<table style="width:100%;border-collapse:collapse;font-size:14px">' + myLoans.map(function (l) {
+      var x = c.L[l.id] || { bal: 0, prin: 0, int: 0 };
+      return row(K(l.amount) + (l.purpose ? ' for ' + esc(l.purpose) : '') + ' &middot; ' + (stLbl[l.status] || l.status),
+        l.status === 'active' ? K(x.bal) + ' owed' : '&nbsp;');
+    }).join('') + '</table><p style="font-size:12px;color:#4B5563;margin:6px 0 0">Interest is ' + Math.round(s.rate * 100) + '% a month on the balance, charged on the 22nd. All loans are due by ' + dName(s.deadline) + '.</p>');
+  }
+
+  h += section('Entries this period', entries.length ? '<table style="width:100%;border-collapse:collapse;font-size:13px">' + entries.map(function (t) {
+    return '<tr><td style="padding:5px 8px 5px 0;white-space:nowrap;color:#4B5563;border-bottom:1px solid #E6DFCC;vertical-align:top">' + dName(t.date) + '</td><td style="padding:5px 0;border-bottom:1px solid #E6DFCC">' + (LBL[t.type] || t.type) + (t.month ? ' &middot; ' + mName(t.month) : '') + (t.src === 'share' ? ' &middot; from 20% share' : '') + '</td><td style="padding:5px 0;text-align:right;white-space:nowrap;border-bottom:1px solid #E6DFCC;vertical-align:top">' + K(t.amt) + '</td></tr>';
+  }).join('') + '</table>' : '<p style="color:#4B5563;margin:0">No entries this period.</p>');
+
+  h += section('Next payment window', '<p style="margin:0">Opens <b>' + dName(opens) + '</b> and closes <b>' + dName(closes) + '</b>, for ' + mName(next) + ' contributions: ' + K(due) + (m.owed > 0.004 ? ', plus ' + K(m.owed) + ' you still owe' : '') + '.</p>');
+
+  h += '<p style="margin:24px 0 8px"><a href="' + CONFIG.APP_URL + '" style="background:#064E3B;color:#F8F5EB;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px;display:inline-block">Open the app</a></p>';
+  h += '<p style="font-size:12px;color:#4B5563;margin:16px 0 0">If anything here looks wrong, ' + (CONFIG.REPLY_TO ? 'reply to this email' : 'contact the treasurer') + '. This statement was created automatically from the group\'s records.</p>';
+  h += '</div></div></div>';
+
+  var t = 'Wealth Builders Circle: your statement for ' + mName(M) + ' (as at ' + dName(close) + ')\n\n'
+    + 'You can request a loan of up to ' + K(canBorrow) + (blocked ? ' (loans ' + blocked + ')' : '') + '\n\n'
+    + 'This month: contribution ' + K(paidM) + ' of ' + K(due) + (missed ? '; missed ' + K(missed) + ' (default)' : '') + '\n'
+    + 'Interest shares for ' + mName(M) + ': 80% ' + K(m.a80[M] || 0) + ', 20% ' + K(m.a20[M] || 0) + '\n\n'
+    + 'Total savings ' + K(m.savings) + ' (mandatory ' + K(m.sav) + ', extra ' + K(m.xsav) + ')\n'
+    + 'Social paid ' + K(m.soc) + '\nLoan balance ' + K(m.bal) + ' (principal ' + K(m.prin) + ', interest ' + K(m.int) + ')\n'
+    + 'Owed to the group: contributions ' + K(m.arrearsTotal) + ', penalties ' + K(m.penOwed) + '\n\n'
+    + 'Entries this period:\n' + (entries.length ? entries.map(function (x) { return '  ' + x.date + '  ' + (LBL[x.type] || x.type) + '  ' + K(x.amt); }).join('\n') : '  none') + '\n\n'
+    + 'Next window: ' + dName(opens) + ' to ' + dName(closes) + ' for ' + mName(next) + '.\n' + CONFIG.APP_URL + '\n';
+  return { email: String(mm.email).toLowerCase(), name: mm.name, subject: 'Your Wealth Builders Circle statement: ' + mName(M), html: h, text: t };
+}
+
+// ===== Backups =====
+function toCsv(rows) {
+  if (!rows.length) return 'No records yet\n';
+  var keys = Object.keys(rows[0]);
+  var q = function (v) {
+    if (v == null) return '';
+    // Text that starts like a formula (= + - @, tab, CR) gets a leading apostrophe, so Excel shows it instead of running it.
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) v = "'" + v;
+    v = String(v);
+    return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  };
+  return '\ufeff' + [keys.map(q).join(',')].concat(rows.map(function (r) { return keys.map(function (k) { return q(r[k]); }).join(','); })).join('\r\n') + '\r\n';
+}
+function backupRecipients() {
+  var to = S.members.filter(function (m) { return m.active !== false && m.email && (m.roles || []).indexOf('treasurer') >= 0; }).map(function (m) { return String(m.email).toLowerCase(); });
+  CONFIG.BACKUP_ALSO_TO.forEach(function (e) { e = String(e).toLowerCase(); if (to.indexOf(e) < 0) to.push(e); });
+  return to;
+}
+function sendBackup(data, reason, toOverride) {
+  useData(data);
+  var to = toOverride || backupRecipients();
+  if (!to.length) { Logger.log('No treasurer with an email, and BACKUP_ALSO_TO is empty: backup not sent.'); return; }
+  var day = today(), c = calc(), G = c.G;
+  var files = exportSheets().map(function (pair) {
+    return Utilities.newBlob(toCsv(pair[1]), 'text/csv', pair[0].replace(/ /g, '-').toLowerCase() + '.csv');
+  });
+  files.push(Utilities.newBlob(JSON.stringify({ group: 'Wealth Builders Circle', exportedAt: new Date().toISOString(), state: data.st, members: data.members, loans: data.loans, intentions: data.intents, txns: data.txns }, null, 1), 'application/json', 'full-backup.json'));
+  var zip = Utilities.zip(files, 'wbc-backup-' + day + '.zip');
+  var html = '<div style="font-family:Segoe UI,Arial,sans-serif;color:#1F2937;max-width:600px">'
+    + '<h2 style="color:#064E3B;margin:0 0 6px">Wealth Builders Circle data backup</h2>'
+    + '<p style="margin:0 0 12px;color:#4B5563">' + esc(reason.charAt(0).toUpperCase() + reason.slice(1)) + '. Records up to ' + dName(data.st.date) + '.</p>'
+    + '<table style="border-collapse:collapse;font-size:14px">'
+    + [['Members', String(S.members.length)], ['Lending pool available', K(G.pool)], ['Cash in the bank', K(G.cash)], ['Social fund', K(G.soc)], ['Total member savings', K(G.savings)], ['Loans outstanding', K(G.prin + G.int)], ['Ledger entries', String(S.txns.length)]]
+      .map(function (r) { return '<tr><td style="padding:4px 18px 4px 0;color:#4B5563">' + r[0] + '</td><td style="padding:4px 0;text-align:right;font-weight:700">' + r[1] + '</td></tr>'; }).join('')
+    + '</table><p style="font-size:13px;margin:14px 0 0">Attached: the records as CSV files (open in Excel), and <b>full-backup.json</b>, an exact copy of every record that can rebuild the app\'s data. <b>Keep this email.</b></p>'
+    + '<p style="font-size:12px;color:#4B5563">Cash in the bank should match the Zanaco balance. If it doesn\'t, raise it at the next meeting.</p></div>';
+  var text = 'Wealth Builders Circle data backup (' + reason + '). Records up to ' + data.st.date + '.\nCash in the bank: ' + K(G.cash) + ', lending pool: ' + K(G.pool) + ', social fund: ' + K(G.soc) + '.\nAttached: CSV files and full-backup.json. Keep this email.';
+  to.forEach(function (addr) { send(addr, 'WBC data backup: records up to ' + dName(data.st.date), html, text, [zip]); });
+}
+
+// ===== Sending =====
+function send(to, subject, html, text, attachments) {
+  var opts = { to: to, subject: subject, htmlBody: html, body: text, name: CONFIG.SENDER_NAME };
+  if (CONFIG.REPLY_TO) opts.replyTo = CONFIG.REPLY_TO;
+  if (attachments) opts.attachments = attachments;
+  MailApp.sendEmail(opts);
+}
