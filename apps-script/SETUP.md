@@ -1,0 +1,46 @@
+# The group's server script
+
+`Code.gs` is a free Google Apps Script. Every morning between 07:00 and 08:00 (Lusaka time) it runs the **monthly update**:
+
+- **on each 22nd**: charges 12% interest on loan balances and opens the payment window;
+- **on each 6th**: closes the window, records defaults and penalties, and shares the month's interest 80/20;
+- **every day**: moves the records date to today.
+
+It saves everything in **one atomic commit**. Firestore refuses the commit if the group record changed after the script read it, so an update can never be half-saved or run twice.
+
+The script uses its Google account's own access to the Firebase project, which isn't bound by the app's security rules. That's why the rules can stop every phone, officers included, from touching the group record or writing monthly-update entries.
+
+**The app needs this script to be running.** Without it, no interest is charged and no window closes.
+
+## Which account runs it
+
+The script needs **write** access to the Firebase project:
+
+- **Your own Google account**, as the Firebase project owner. This is the simplest option.
+- **Or a group Gmail account.** Give it access first: Firebase console > ⚙ **Project settings** > **Users and permissions** > **Add member** > the group Gmail with the **Editor** role. For narrower access, use Google Cloud console > IAM and give it **Cloud Datastore User** instead.
+
+## Setup (about 10 minutes)
+
+1. Signed in as that account, open https://script.google.com and click **New project**. Name it *WBC server*.
+2. Click ⚙ **Project Settings** and tick **Show "appsscript.json" manifest file in editor**.
+3. Back in **Editor**, open `appsscript.json` and replace its contents with `appsscript.json` from this folder.
+4. Open `Code.gs`, delete everything, and paste in `Code.gs` from this folder. At the top, set `PROJECT_ID` (Firebase console > Project settings > **Project ID**). Click **Save**.
+5. Choose **previewMonthlyUpdate** in the function menu and click **Run**. Google asks for permission. Because this is your own script, it says "Google hasn't verified this app": click **Advanced** > **Go to WBC server** > **Allow**. The **Execution log** shows what the next update would write, and nothing is saved.
+6. Choose **installDailyTrigger** and click **Run**. It now runs every morning.
+
+## Good to know
+
+- **Each day's run is logged.** Open **Executions** to see each run, and the line "Saved. Update from … to …" listing the jobs it ran.
+- **The app pauses changes on job days until the update has run.** On the 22nd and the 6th, from midnight until that morning's update finishes (07:00 to 08:00), the app won't accept changes: loan requests, payments, approvals or new members. Anyone who tries is told the update runs that morning. This is how the update always works from records nobody is changing. If the script ever stops running, that pause doesn't lift, so a stuck app on the 22nd or 6th means: check **Executions**.
+- **A missed day catches up.** If a morning is missed, for example during a Google outage, the next run catches up on every 22nd and 6th in between, in order.
+- **To change the money settings** (amounts, interest rate, loan cap, penalty, approvals, deadline), edit `meta/state` in the Firebase console. The app and this script read them from there.
+
+## If something goes wrong
+
+- **`Firestore said 403 … PERMISSION_DENIED`**: the account can't write to the Firebase project. Give it access as described under "Which account runs it".
+- **`… Cloud Firestore API has not been used in project …`**: point the script at the Firebase project. ⚙ Project Settings > **Google Cloud Platform (GCP) Project** > **Change project**, then enter the **Project number** from Firebase console > Project settings.
+- **`Firestore said 400 … FAILED_PRECONDITION`**: the group record changed while the script was working, so nothing was saved. The next run tries again. Run **dailyRun** by hand if you don't want to wait.
+
+## Keeping it in step with the app
+
+The app code in `Code.gs`, between the `>>> COPIED FROM index.html` markers, is copied exactly, so the server computes exactly what the app would. If the app's ledger, write or monthly-job code changes, run `node tests/check-script-sync.mjs` from the repository folder. It names any block that no longer matches. Copy that block across, then paste the updated `Code.gs` into Apps Script.

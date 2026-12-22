@@ -1,0 +1,31 @@
+# Runs the database rules test suite against Firebase's real emulator (needs Java, which GitHub provides),
+# and checks that the server script's copied app code still matches index.html.
+name: Rules tests
+on:
+  pull_request:
+    paths: ['firestore.rules', 'tests/**', 'apps-script/**', 'index.html', '.github/workflows/rules-tests.yml']
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'tests/**', 'apps-script/**', 'index.html', '.github/workflows/rules-tests.yml']
+  workflow_dispatch:
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install test tools
+        working-directory: tests
+        run: npm install --no-audit --no-fund
+      - name: Rules test suite (Firestore emulator)
+        working-directory: tests
+        run: npm test
+      - name: Server script matches the app
+        run: node tests/check-script-sync.mjs
