@@ -1,11 +1,72 @@
 rules_version = '2';
+// Wealth Builders Circle: live rules.
+// Only signed-in members with a confirmed email that an admin put on the member list (access/{email}) can see anything.
+// Members create their own loan requests and payment intentions. Officers write the ledger. Admins manage members.
+// Nothing can be deleted: corrections are new entries.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Test phase: any device running the app (signed in anonymously) can read and write.
-    // Before real money goes through the app, replace this with per-member sign-in and rules.
-    match /{collection}/{doc} {
-      allow read, write: if request.auth != null
-        && collection in ['meta', 'members', 'loans', 'intentions', 'txns'];
+
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function accPath() { return /databases/$(database)/documents/access/$(myEmail()); }
+    function isMember() { return signedIn() && exists(accPath()); }
+    function myAccess() { return get(accPath()).data; }
+    function myMid() { return myAccess().mid; }
+    function isOfficer() { return isMember() && myAccess().roles.hasAny(['committee', 'treasurer', 'chair', 'admin']); }
+    function isAdmin() { return isMember() && myAccess().roles.hasAny(['admin']); }
+    function noGroupYet() { return !exists(/databases/$(database)/documents/meta/state); }
+
+    // Group settings and the date the records are up to.
+    match /meta/state {
+      allow read: if signedIn();
+      allow create: if signedIn() && noGroupYet();
+      allow update: if isOfficer();
+      allow delete: if false;
+    }
+
+    // The member list: one entry per email, with the member id and roles.
+    match /access/{email} {
+      allow get: if signedIn() && email == myEmail();
+      allow read: if isMember();
+      allow create: if isAdmin()
+        || (signedIn() && noGroupYet() && email == myEmail());
+      allow update, delete: if isAdmin() && email != myEmail();
+    }
+
+    match /members/{id} {
+      allow read: if isMember();
+      allow create: if isAdmin()
+        || (signedIn() && noGroupYet() && request.resource.data.email == myEmail());
+      allow update: if isAdmin() && id != myMid();
+      allow delete: if false;
+    }
+
+    match /loans/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.resource.data.mid == myMid()
+        && request.resource.data.status == 'pending';
+      allow update: if isOfficer();
+      allow delete: if false;
+    }
+
+    match /intentions/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.resource.data.mid == myMid()
+        && request.resource.data.status == 'submitted';
+      allow update: if isOfficer();
+      allow delete: if false;
+    }
+
+    match /txns/{id} {
+      allow read: if isMember();
+      allow create: if isOfficer();
+      allow update, delete: if false;
     }
   }
 }
