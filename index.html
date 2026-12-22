@@ -741,6 +741,7 @@ function subscribeAll(err,timer){
  const sub=(c,key)=>keep(db.collection(c).onSnapshot(...opt,sn=>{S.ready[key]=1;S.fresh[key]=!cache(sn);take(key,sn.docs.map(d=>({id:d.id,...d.data()})))},err));
  sub('members','members');sub('loans','loans');sub('intentions','intents');sub('txns','txns');
 }
+async function freshToken(u,force){if(!u||!u.getIdTokenResult)return;try{const r=await u.getIdTokenResult();if(force||!r.claims.email_verified)await u.getIdToken(true)}catch(e){if(e&&e.code==='auth/network-request-failed')throw Object.assign(new Error('offline'),{code:'unavailable'});throw e}}
 /* Live mode sign-in: verified email, and the email must be on the member list (access/{email}) that admins keep. */
 async function bootUser(u){
  unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];
@@ -752,9 +753,15 @@ async function bootUser(u){
  authView='loading';render();
  const email=(u.email||'').toLowerCase();
  try{
+  /* The security rules read "email confirmed" from the sign-in token, not from the account. A member who confirmed
+     their email in another app or tab can come back with an account that says confirmed but a token, saved on the
+     phone up to an hour earlier, that still says not confirmed, and every read is refused. Get a fresh token first. */
+  await freshToken(u);
   /* Ask Firebase's servers, never the phone's offline copy: a stale or empty copy must not decide who is a member. */
   const fromServer={source:'server'};
-  const a=await db.doc('access/'+email).get(fromServer);
+  let a;
+  try{a=await db.doc('access/'+email).get(fromServer)}
+  catch(x){if(!x||x.code!=='permission-denied')throw x;await freshToken(u,true);a=await db.doc('access/'+email).get(fromServer)}
   if(!a.exists||a.data().active===false){
    /* Only members and the founder may read the group record; anyone else is refused, which means "not a member". */
    let g=null;try{g=await db.doc('meta/state').get(fromServer)}catch(x){if(!x||x.code!=='permission-denied')throw x}
