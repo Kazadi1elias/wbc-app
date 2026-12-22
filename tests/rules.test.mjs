@@ -3,7 +3,7 @@
 // current time. Cases that only apply on some days of the month (first interest at payout: 6th to 21st) say so.
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import fs from 'node:fs';
-const env=await initializeTestEnvironment({projectId:'wbc-test',firestore:{rules:fs.readFileSync(new URL('./firestore.rules',import.meta.url),'utf8'),host:'127.0.0.1',port:8085}});
+const env=await initializeTestEnvironment({projectId:'demo-wbc-test',firestore:{rules:fs.readFileSync(new URL('./firestore.rules',import.meta.url),'utf8'),host:'127.0.0.1',port:8085}});
 const as=(uid,email,verified=true)=>env.authenticatedContext(uid,{email,email_verified:verified}).firestore();
 const anon=env.unauthenticatedContext().firestore();
 let pass=0,fail=0;const t=async(name,p,expectOk)=>{try{await (expectOk?assertSucceeds(p):assertFails(p));pass++;console.log('ok  ',name)}catch(e){fail++;console.log('FAIL',name,'-',String(e.message).split('\n')[0])}};

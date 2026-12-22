@@ -5,7 +5,7 @@
   "description": "Checks firestore.rules against the Firebase emulator. Needs Node 18+ and Java 11+.",
   "scripts": {
     "pretest": "node prepare.mjs",
-    "test": "firebase emulators:exec --only firestore --project wbc-test \"node rules.test.mjs\""
+    "test": "firebase emulators:exec --only firestore --project demo-wbc-test \"node rules.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.0",
