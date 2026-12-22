@@ -147,6 +147,10 @@ await t('while an update is due: members can still read',bob.collection('txns').
 await setState({writableUntil:new Date(Date.now()+86400e3)});    // as after the morning update ran
 await t('after the update: changes open again',bob.doc('loans/p1').set({mid:'m2',amount:50,status:'pending',approvals:[],date:TODAY}),true);
 
+// ---- invitations (sent by the server script) ----
+await t('admin asks for an invitation to be sent again',kz.doc('members/m2').update({inviteRequested:true}),true);
+await t('member cannot mark themselves invited',bob.doc('members/m2').update({invitedAt:'22 Dec 2026 12:00'}),false);
+
 // ---- switching access off instead of deleting ----
 await t("admin switches off a member's access",kz.doc('access/bob@x.com').update({active:false}),true);
 await t('switched-off member cannot read',bob.collection('members').get(),false);

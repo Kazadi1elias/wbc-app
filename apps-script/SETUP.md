@@ -15,7 +15,9 @@ It also handles the group's emails:
 - **After each window closes**, it emails **every active member their own statement**: what they can borrow, the month's contribution, savings, social, loans, amounts owed, their 80/20 interest shares, the month's entries and the next window dates. The statement shows the records as they stood at the close. Then it emails the **treasurer(s)** (everyone with the treasurer role) a full **data backup**.
 - **Every Monday**, it emails the treasurer(s) the weekly backup: a ZIP with the records as CSV files (open in Excel) plus `full-backup.json`, an exact copy of every record.
 
-Each month's statements go out once. If a run stops half-way, the next run carries on with whoever hasn't had theirs.
+- **Every 10 minutes**, it emails an **invitation** to each member an admin has added: who added them, a **Create your account** button that opens the app with their email filled in, and the steps (password, confirming their email, installing the app, reading the constitution). The Admin tab shows each member's invitation status, with **Send again** for anyone who lost theirs.
+
+Each month's statements go out once, and each invitation once (unless an admin presses Send again). If a run stops half-way, the next run carries on with whoever hasn't had theirs.
 
 **The app needs this script to be running.** Without it, no interest is charged and no window closes.
 
@@ -38,7 +40,7 @@ The emails come from this account, and the script needs **write** access to the 
    Click **Save**.
 5. Choose **previewMonthlyUpdate** in the function menu and click **Run**. Google asks for permission. Because this is your own script, it says "Google hasn't verified this app": click **Advanced** > **Go to WBC server** > **Allow**. The **Execution log** shows what the next update would write, and nothing is saved.
 6. Choose **sendTestToMe** and click **Run**. You get every member's statement (marked `[TEST for …]`) and the backup, and nobody else gets anything. Before the first window closes there are no statements yet, so you only get the backup.
-7. Choose **installDailyTrigger** and click **Run**. It now runs every morning.
+7. Choose **installDailyTrigger** and click **Run**. It now runs every morning, and sends invitations every 10 minutes. Members added before this step get their invitations on its first run.
 
 ## Good to know
 
