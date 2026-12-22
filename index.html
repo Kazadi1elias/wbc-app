@@ -40,6 +40,7 @@ pre,.scroll{overflow-x:auto}
 .brand{font-weight:800;font-size:18px;line-height:1.15}.brand small{display:block;font-size:13px;font-weight:600;color:var(--y);margin-top:2px}
 .phase{display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 12px 4px 10px;border-radius:99px;background:rgba(16,185,129,.16);border:1px solid rgba(16,185,129,.55);color:var(--ivory);font-size:12px;font-weight:800;letter-spacing:.02em}
 .phase[hidden]{display:none}
+.phase.off{background:rgba(248,245,235,.08);border-color:rgba(248,245,235,.3)}.phase.off i{background:#9CA3AF;box-shadow:none;animation:none}.phase.off i::after{display:none}
 .phase i{position:relative;width:10px;height:10px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr);animation:blink 1.6s ease-in-out infinite}
 .phase i::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--gr);animation:ring 1.6s ease-out infinite}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
@@ -549,9 +550,9 @@ let ctr=0;const stamp=()=>Date.now()*1000+(ctr++%1000);
 function win(s){const d=day(s),M=mOf(s);if(d>=22)return{open:true,month:mAdd(M,1),closes:mAdd(M,1)+'-05'};if(d<=5)return{open:true,month:M,closes:M+'-05'};return{open:false,month:mAdd(M,1),opens:M+'-22'}}
 const LBL={REG:'Registration fee',SAV:'Mandatory savings',XSAV:'Extra savings',SOC:'Social contribution',SOCX:'Social fund expense',PEN:'Penalty charged',PENP:'Penalty paid',DEF:'Missed K300 (default)',DISB:'Loan paid out',INT:'Interest charged (12%)',INTP:'Interest paid',PRIN:'Principal repaid',A80:'80% savings share (provisional)',A20:'20% borrower share (provisional)'};
 const ROLES=['member','committee','treasurer','chair','admin'];
-/* Header status light. Change the word, or set to '' to hide it when onboarding ends. */
-const PHASE='Onboarding';
-{const ph=document.getElementById('phase');if(ph&&PHASE){document.getElementById('phase-t').textContent=PHASE;ph.setAttribute('aria-label','Status: '+PHASE);ph.hidden=false}}
+/* Header status light: shows the payment window. Green and blinking while members can pay, grey until the next window opens. */
+const sDay=x=>day(x)+' '+MN[+x.slice(5,7)-1];
+function setPhase(date){const ph=document.getElementById('phase');if(!ph)return;if(!date){ph.hidden=true;return}const w=win(date),t=w.open?`Payments open · closes ${sDay(w.closes)}`:`Next window opens ${sDay(w.opens)}`;document.getElementById('phase-t').textContent=t;ph.classList.toggle('off',!w.open);ph.setAttribute('aria-label',(w.open?'Payment window for '+mName(w.month)+' is open, closes ':'Payment window for '+mName(w.month)+' opens ')+dName(w.open?w.closes:w.opens));ph.hidden=false}
 
 const S={st:null,stSaved:null,members:[],loans:[],intents:[],txns:[],ready:{},fresh:{}};
 let meId=null;try{meId=localStorage.getItem('wbc-me')}catch(e){}
@@ -563,7 +564,8 @@ const PROD=()=>backend==='firebase';
 const PREVIEW=()=>!!(window.WBC_FIREBASE&&window.WBC_FIREBASE.preview);
 const previewChip=()=>PREVIEW()?'<span class="chip practice">Preview: sample data on this device only</span>':'';
 const pad2=n=>String(n).padStart(2,'0');
-const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())};
+/* Today in Lusaka (UTC+2, no daylight saving), whatever the phone's time zone: the same date the security rules and the server script use. */
+const todayStr=()=>{const d=new Date(Date.now()+2*3600e3);return d.getUTCFullYear()+'-'+pad2(d.getUTCMonth()+1)+'-'+pad2(d.getUTCDate())};
 /* Is a monthly job (22nd: interest and window opens, 6th: window closes) due between two dates? */
 function jobDue(from,to){let d=from;while(d<to){d=addDays(d,1);if(day(d)===22||day(d)===6)return true}return false}
 /* The date the app works with: today, unless a monthly job is still waiting to run. */
@@ -790,12 +792,12 @@ function render(){
  const c=calc();const f={home:vHome,save:vSave,repay:vRepay,loans:vLoans,group:vGroup,stmt:vStmt,approve:vApprove,treas:vTreas,admin:vAdmin,const:vConst}[tab];
  $('#main').innerHTML=f(c);
 }
-function renderClock(){const s=st(),w=win(s.date);$('#clock').innerHTML=(practice?'<span class="chip practice">Practice mode: saved on this device only</span>':'')+previewChip()+(PROD()?`<span>Today <b>${dName(todayStr())}</b></span>`+(s.date<todayStr()&&!busy?'<span class="chip">Monthly update runs at 07:00</span>':''):`<span>Test date <b>${dName(s.date)}</b></span>`)+(w.open?`<span class="chip open">Window open for ${mName(w.month)}, closes ${dName(w.closes)}</span>`:`<span class="chip">Window for ${mName(w.month)} opens ${dName(w.opens)}</span>`)+(busy?`<span class="chip">${PROD()?'Running the monthly update…':'Running month jobs…'}</span>`:'')+(me?`<span class="chip">${esc(me.name)}</span><button class="btn ghost" data-act="signout" style="min-height:36px;padding:4px 12px">Sign out</button>`:'')}
+function renderClock(){const s=st();setPhase(s.date);$('#clock').innerHTML=(practice?'<span class="chip practice">Practice mode: saved on this device only</span>':'')+previewChip()+(PROD()?`<span>Today <b>${dName(todayStr())}</b></span>`+(s.date<todayStr()&&!busy?'<span class="chip">Monthly update runs at 07:00</span>':''):`<span>Test date <b>${dName(s.date)}</b></span>`)+(busy?`<span class="chip">${PROD()?'Running the monthly update…':'Running month jobs…'}</span>`:'')+(me?`<span class="chip">${esc(me.name)}</span><button class="btn ghost" data-act="signout" style="min-height:36px;padding:4px 12px">Sign out</button>`:'')}
 function renderSetup(){$('#tabs').innerHTML='';$('#clock').innerHTML='';$('#main').innerHTML=`<div class="card"><h2>Set up the group</h2><p class="muted">No records yet. Create the first admin member to start testing.</p><div class="two"><div><label for="su-n">Your name</label><input id="su-n"></div><div><label for="su-p">Choose a 4-digit test PIN</label><input id="su-p" inputmode="numeric" maxlength="6"></div></div><p><button class="btn" data-act="setup">Create group</button></p></div>`}
 function practiceNote(){const inClaude=typeof claude!=='undefined';return `<div class="note"><b>You're in practice mode.</b> ${inClaude?'You aren\'t signed in to claude.ai, so you':'This copy of the app isn\'t connected to the group\'s shared records yet, so you'} get your own private copy of the group, saved on this device. You can try everything (all roles, the test clock), but nobody else sees your changes. ${inClaude?'To test together with others, sign in to claude.ai and ask Kazadi to invite you.':'Ask Kazadi for the shared version of the app.'} <button class="btn ghost" data-act="wipe" style="margin-top:8px">Start practice over</button></div>`}
 function renderSignIn(){$('#main').innerHTML=(practice?practiceNote():'')+`<div class="card"><h2>Sign in</h2><p class="muted small">Test sign-in only: pick your member profile and enter its PIN. PINs are visible to anyone with access to the records, so don't reuse a real one.</p><label for="si-m">Member</label><select id="si-m">${S.members.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select><label for="si-p">PIN</label><input id="si-p" type="password" inputmode="numeric" maxlength="6"><div class="row" style="margin-top:14px"><button class="btn" data-act="signin">Sign in</button><button class="btn ghost" data-act="guest" data-k="const">View constitution</button></div></div>`+installCard()+rulesCard()}
 function renderAuth(){
- $('#tabs').innerHTML='';
+ $('#tabs').innerHTML='';setPhase(PROD()?todayStr():null);
  const email=fbUser&&fbUser.email?esc(fbUser.email):'';
  $('#clock').innerHTML=previewChip()+(fbUser?`<span class="chip">${email}</span><button class="btn ghost" data-act="signout" style="min-height:36px;padding:4px 12px">Sign out</button>`:'');
  if(guest==='const'&&['signin','create','notmember'].includes(authView)){renderGuestConst();return}
