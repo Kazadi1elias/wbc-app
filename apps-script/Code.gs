@@ -64,22 +64,27 @@ function sendTestToMe() {
   Logger.log('Test emails sent to ' + me + (M ? ' for ' + mName(M) : ''));
 }
 
-/** B. Statements after each close (once per month, resuming safely), backups after each close and weekly. */
+/** B. Statements for every closed month not yet completed (oldest first, resuming safely), then the close backup.
+ *  A month counts as completed ('done:YYYY-MM') only after all its statements AND the close backup have gone out,
+ *  so a run that stops anywhere is picked up again by the next one. Otherwise, the weekly backup on its day. */
 function sendStatementsAndBackups() {
   var props = PropertiesService.getScriptProperties();
   var data = loadAll();
-  var M = latestClosedMonth(data.st);
-  if (M && props.getProperty('statementsSent') !== M) {
-    var sent = JSON.parse(props.getProperty('sent:' + M) || '[]');
-    statementsFor(data, M).forEach(function (s) {
-      if (sent.indexOf(s.email) >= 0) return;               // resume safely if a previous run stopped half-way
-      if (MailApp.getRemainingDailyQuota() < 2) throw new Error('Daily email quota reached; the rest go tomorrow.');
-      send(s.email, s.subject, s.html, s.text);
-      sent.push(s.email);
-      props.setProperty('sent:' + M, JSON.stringify(sent));
+  var legacy = props.getProperty('statementsSent') || '';         // older versions recorded only the last month
+  var pending = closedMonths(data.st).filter(function (M) { return M > legacy && !props.getProperty('done:' + M); });
+  if (pending.length) {
+    pending.forEach(function (M) {
+      var sent = JSON.parse(props.getProperty('sent:' + M) || '[]');
+      statementsFor(data, M).forEach(function (s) {
+        if (sent.indexOf(s.email) >= 0) return;               // resume safely if a previous run stopped half-way
+        if (MailApp.getRemainingDailyQuota() < 2) throw new Error('Daily email quota reached; the rest go tomorrow.');
+        send(s.email, s.subject, s.html, s.text);
+        sent.push(s.email);
+        props.setProperty('sent:' + M, JSON.stringify(sent));
+      });
     });
-    props.setProperty('statementsSent', M);
-    sendBackup(data, 'the ' + mName(M) + ' window closed');
+    sendBackup(data, (pending.length > 1 ? 'the ' + pending.map(mName).join(' and ') + ' windows closed' : 'the ' + mName(pending[0]) + ' window closed'));
+    pending.forEach(function (M) { props.setProperty('done:' + M, today()); });
     props.setProperty('lastBackup', today());
     return;
   }
@@ -331,7 +336,8 @@ function exportSheets(){const c=calc(),s=st(),G=c.G,r2=n=>Math.round(((+n||0)+Nu
 // <<< END export
 
 // ===== Statements =====
-function latestClosedMonth(st) { var k = Object.keys(st.closed || {}).sort(); return k.length ? k[k.length - 1] : null; }
+function closedMonths(st) { return Object.keys(st.closed || {}).sort(); }
+function latestClosedMonth(st) { var k = closedMonths(st); return k.length ? k[k.length - 1] : null; }
 
 /** The records as they stood when month M's window closed, so a statement doesn't change if it's sent a few days late. */
 function asOfClose(d, M) {
@@ -447,7 +453,13 @@ function buildStatement(mm, c, s, M, prevClose, close) {
 function toCsv(rows) {
   if (!rows.length) return 'No records yet\n';
   var keys = Object.keys(rows[0]);
-  var q = function (v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var q = function (v) {
+    if (v == null) return '';
+    // Text that starts like a formula (= + - @, tab, CR) gets a leading apostrophe, so Excel shows it instead of running it.
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) v = "'" + v;
+    v = String(v);
+    return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  };
   return '\ufeff' + [keys.map(q).join(',')].concat(rows.map(function (r) { return keys.map(function (k) { return q(r[k]); }).join(','); })).join('\r\n') + '\r\n';
 }
 function backupRecipients() {
