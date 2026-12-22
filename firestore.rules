@@ -76,7 +76,8 @@ service cloud.firestore {
       allow get: if signedIn() && email == myEmail();
       allow read: if isMember();
       allow create: if isAdmin() || (setupStep() && email == myEmail());
-      allow update: if isAdmin() && email != myEmail();
+      // An entry always belongs to the same member: adding a second member with an email already on the list is refused.
+      allow update: if isAdmin() && email != myEmail() && request.resource.data.mid == resource.data.mid;
       allow delete: if false;
     }
 

@@ -48,23 +48,40 @@ function installDailyTrigger() {
 }
 
 /** C. Every 10 minutes: invite each active member who hasn't been invited yet, or whom an admin asked to invite again.
- *  Marks each one invitedAt (and clears inviteRequested) so nobody gets the same invitation twice. */
+ *  Each invitation goes in three steps, so nobody gets the same one twice and no 'Send again' is lost:
+ *    1. claim: inviteClaim = now and inviteRequested = false, saved only if the member record is exactly as read;
+ *    2. send the email (if sending fails, the claim is released and the next run tries again);
+ *    3. record: invitedAt, and clear the claim. A 'Send again' pressed meanwhile stays set for the next run.
+ *  A claim left by a run that stopped after sending is never resent: after 30 minutes it is recorded as sent. */
 function sendInvites() {
-  var members = list('members');
-  var todo = members.filter(function (m) { return m.active !== false && m.email && (!m.invitedAt || m.inviteRequested === true); });
-  if (!todo.length) return 0;
-  var when = Utilities.formatDate(new Date(), CONFIG.TIME_ZONE, 'd MMM yyyy HH:mm');
-  var ws = [];
-  todo.forEach(function (m) {
+  var members = list('members'), now = Date.now(), sent = 0;
+  var fmt = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.TIME_ZONE, 'd MMM yyyy HH:mm'); };
+  members.forEach(function (m) {
+    if (m.active === false || !m.email) return;
+    var path = 'members/' + m.id;
+    if (m.inviteClaim) {
+      if (now - m.inviteClaim < 30 * 60e3) return;                     // another run is sending it right now
+      if (m.inviteRequested !== true) {                                // that run sent it but stopped before recording
+        tryCommit([{ kind: 'update', path: path, data: { invitedAt: fmt(m.inviteClaim), inviteClaim: null }, updateTime: m.__updateTime }]);
+        return;
+      }
+    } else if (m.invitedAt && m.inviteRequested !== true) return;     // already invited, nothing asked
     if (MailApp.getRemainingDailyQuota() < 2) return;                 // the rest go out on a later run
+    var wasRequested = m.inviteRequested === true;
+    if (!tryCommit([{ kind: 'update', path: path, data: { inviteClaim: now, inviteRequested: false }, updateTime: m.__updateTime }])) return;
     var adder = members.find(function (x) { return x.id === m.addedBy; });
     var e = buildInvite(m, adder ? adder.name : '');
-    send(String(m.email).toLowerCase(), e.subject, e.html, e.text);
-    ws.push({ kind: 'update', path: 'members/' + m.id, data: { invitedAt: when, inviteRequested: false } });
+    try { send(String(m.email).toLowerCase(), e.subject, e.html, e.text); }
+    catch (err) {
+      Logger.log('Invitation to ' + m.email + ' not sent: ' + err.message);
+      tryCommit([{ kind: 'update', path: path, data: { inviteClaim: null, inviteRequested: wasRequested } }]);
+      return;
+    }
+    tryCommit([{ kind: 'update', path: path, data: { invitedAt: fmt(now), inviteClaim: null } }]);
+    sent++;
   });
-  if (ws.length) commit(ws);
-  Logger.log('Invitations sent: ' + ws.length);
-  return ws.length;
+  Logger.log('Invitations sent: ' + sent);
+  return sent;
 }
 
 function buildInvite(m, adderName) {
@@ -226,7 +243,9 @@ function list(coll) {
   do {
     var j = request('get', base() + '/' + coll + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '')) || {};
     (j.documents || []).forEach(function (d) {
-      var o = fsValue({ mapValue: { fields: d.fields || {} } }); o.id = d.name.split('/').pop(); out.push(o);
+      var o = fsValue({ mapValue: { fields: d.fields || {} } }); o.id = d.name.split('/').pop();
+      Object.defineProperty(o, '__updateTime', { value: d.updateTime, enumerable: false });
+      out.push(o);
     });
     token = j.nextPageToken || '';
   } while (token);
@@ -243,11 +262,17 @@ function commit(ws, stateUpdateTime) {
   if (ws.length > 490) throw new Error('This update has ' + ws.length + ' writes, more than one commit can hold.');
   var out = ws.map(function (w) {
     var x = { update: { name: docName(w.path), fields: toFields(w.data) } };
-    if (w.kind === 'update') { x.updateMask = { fieldPaths: Object.keys(w.data) }; x.currentDocument = { exists: true }; }
+    if (w.kind === 'update') { x.updateMask = { fieldPaths: Object.keys(w.data) }; x.currentDocument = w.updateTime ? { updateTime: w.updateTime } : { exists: true }; }
     if (w.path === 'meta/state') x.currentDocument = { updateTime: stateUpdateTime };
     return x;
   });
   return request('post', base() + ':commit', { writes: out });
+}
+
+/** Like commit, but returns false (instead of throwing) if a record changed since it was read. */
+function tryCommit(ws) {
+  try { commit(ws); return true; }
+  catch (e) { if (/FAILED_PRECONDITION|ABORTED|\b400\b|\b409\b/.test(String(e.message))) { Logger.log('Skipped (record changed meanwhile): ' + ws[0].path); return false; } throw e; }
 }
 
 // The app's write helpers record into this list instead of writing straight away.

@@ -906,7 +906,7 @@ function vAdmin(c){const s=st(),w=win(s.date);
 
 /* Invitation emails are sent by the server script about every 10 minutes after a member is added. */
 function inviteCell(m){if(m.id===me.id)return'<span class="muted small">You</span>';
- const st0=m.inviteRequested?'<span class="small">Sending again within 10 minutes</span>':m.invitedAt?`<span class="small ok">Sent ${esc(m.invitedAt)}</span>`:'<span class="small">Sending within 10 minutes</span>';
+ const st0=m.inviteClaim&&!m.inviteRequested?'<span class="small">Sending now</span>':m.inviteRequested?'<span class="small">Sending again within 10 minutes</span>':m.invitedAt?`<span class="small ok">Sent ${esc(m.invitedAt)}</span>`:'<span class="small">Sending within 10 minutes</span>';
  return st0+(has('admin')&&m.invitedAt&&!m.inviteRequested&&m.active!==false?` <button class="btn ghost" data-act="reinvite" data-id="${esc(m.id)}" style="min-height:36px;padding:4px 10px;margin-top:4px">Send again</button>`:'')}
 function prodJobsCard(){const s=st(),t=todayStr(),behind=s.date<t;
  return `<div class="card"><h2>Monthly update</h2><p>Records are up to <b>${dName(s.date)}</b>${behind?'':' (today)'}.</p><p class="small muted">On each 22nd the app charges ${(s.rate*100).toFixed(0)}% interest and opens the payment window. On each 6th it closes the window, records defaults and shares the interest 80/20. The group's server script does this every morning between 07:00 and 08:00, so nobody has to remember and nobody can change it by hand.</p>${behind?'<p class="note">A monthly update is due. It will run with the next morning\'s update.</p>':''}</div>
@@ -974,7 +974,10 @@ const A={
  backup:()=>{if(!has('admin'))return;const data={group:'Wealth Builders Circle',exportedAt:new Date().toISOString(),state:S.st,members:S.members,loans:S.loans,intentions:S.intents,txns:S.txns};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));a.download='wbc-backup-'+todayStr()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('Backup downloaded')},
  reload:()=>location.reload(),
- reinvite:d=>{const m=S.members.find(x=>x.id===d.id);if(!m||m.id===me.id||!has('admin'))return;upd('members',m,{inviteRequested:true});toast('The invitation will be sent again to '+m.email+' within about 10 minutes.');render()},
+ reinvite:async(d,b)=>{const m=S.members.find(x=>x.id===d.id);if(!m||m.id===me.id||!has('admin'))return;if(b)b.disabled=true;
+  /* Wait for Firebase to confirm before saying it worked. */
+  try{await db.collection('members').doc(m.id).update({inviteRequested:true});m.inviteRequested=true;toast('The invitation will be sent again to '+m.email+' within about 10 minutes.');render()}
+  catch(e){if(b)b.disabled=false;toast(saveErr(e),1)}},
  guest:d=>{guest=d.k||'';render();window.scrollTo(0,0)},
  sec:d=>{const x=document.querySelector('.tocbox');if(x)x.open=false;const e=document.getElementById(d.k);if(e)e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})},
  pin:()=>{const p=val('newpin');if(p.length<4)return toast('Use at least 4 digits',1);upd('members',me,{pin:p});toast('PIN changed')},
@@ -997,14 +1000,21 @@ const A={
  wipe:()=>{if(db&&db.wipe){db.wipe();location.reload()}},
  rewind:()=>{if(rewindTo)rewind(rewindTo)},
  cancelrw:()=>{rewindTo=null;render()},
- addmem:()=>{const n=val('nm-n');if(!n)return toast('Enter a name',1);const w=win(st().date),email=val('nm-e').toLowerCase();
+ addmem:async(d,b)=>{const n=val('nm-n');if(!n)return toast('Enter a name',1);const w=win(st().date),email=val('nm-e').toLowerCase(),fee=document.getElementById('nm-f').checked;
   if(PROD()){if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return toast('Enter the member\'s email address',1);if(S.members.some(x=>(x.email||'').toLowerCase()===email))return toast('That email is already on the member list',1)}
   const m={id:rid(),name:n,phone:val('nm-ph'),kinName:val('nm-kn'),kinPhone:val('nm-kp'),roles:['member'],joinMonth:w.month,active:true,ts:stamp()};
-  if(PROD()){m.email=email;m.addedBy=me.id}else m.pin=val('nm-p')||'1234';
-  if(PROD()){S.members.push(m);const{id,...data}=m;W(()=>{const bt=db.batch();bt.set(db.collection('members').doc(id),data);bt.set(db.doc('access/'+email),{mid:id,roles:m.roles,active:true});return bt.commit()})}
-  else putDoc('members',S.members,m);
-  if(document.getElementById('nm-f').checked)addTxn({type:'REG',mid:m.id,amt:250,date:st().date,note:'Registration fee'});
-  toast(PROD()?n+' added. An email invitation goes to '+email+' within about 10 minutes.':n+' added');render()},
+  if(!PROD()){m.pin=val('nm-p')||'1234';putDoc('members',S.members,m);if(fee)addTxn({type:'REG',mid:m.id,amt:250,date:st().date,note:'Registration fee'});toast(n+' added');return render()}
+  /* Live mode: the member list in Firebase decides whether the email is taken (and the rules refuse a second entry for it).
+     The member, their member-list entry and the registration fee are saved together; nothing shows as added until Firebase confirms. */
+  m.email=email;m.addedBy=me.id;if(b)b.disabled=true;
+  try{
+   const taken=await db.doc('access/'+email).get();if(taken.exists){if(b)b.disabled=false;return toast('That email is already on the member list',1)}
+   const bt=db.batch(),{id,...data}=m;bt.set(db.collection('members').doc(id),data);bt.set(db.doc('access/'+email),{mid:id,roles:m.roles,active:true});
+   let reg=null;if(fee){reg={id:rid(),ts:stamp(),by:me.id,type:'REG',mid:id,amt:250,date:st().date,note:'Registration fee'};const{id:rid2,...rd}=reg;bt.set(db.collection('txns').doc(rid2),rd)}
+   await bt.commit();
+   if(!S.members.some(x=>x.id===id))S.members.push(m);if(reg&&!S.txns.some(x=>x.id===reg.id))S.txns.push(reg);
+   toast(n+' added. An email invitation goes to '+email+' within about 10 minutes.');render()}
+  catch(e){if(b)b.disabled=false;toast(e&&e.code==='permission-denied'?'Not saved: that email may already be on the member list, or the monthly update is running. Refresh and check.':saveErr(e),1)}},
  reset:async()=>{if(val('rs')!=='RESET')return toast('Type RESET to confirm',1);busy=true;render();const del=(coll,arr)=>arr.forEach(o=>W(()=>db.collection(coll).doc(o.id).delete()));del('txns',S.txns);del('loans',S.loans);del('intentions',S.intents);S.txns=[];S.loans=[];S.intents=[];saveState({date:'2026-12-10',opened:{},closed:{}});await q;busy=false;flush();toast('Test data cleared')}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;if(b.tagName==='A')e.preventDefault();const f=A[b.dataset.act];if(f)f(b.dataset,b)});
