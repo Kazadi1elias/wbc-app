@@ -56,12 +56,14 @@ await t('treasurer cannot write an unsigned entry',tre.doc('txns/x2b').set({type
 await t("treasurer cannot sign an entry as someone else",tre.doc('txns/x2c').set({type:'SAV',mid:'m2',amt:250,by:'m1'}),false);
 await t('treasurer cannot write own savings entry by hand',tre.doc('txns/x3').set({type:'XSAV',mid:'m3',amt:9999,by:'m3'}),false);
 await t("treasurer cannot write 'system' entries outside the monthly update",tre.doc('txns/x4').set({type:'A80',mid:'m3',amt:50,by:'system'}),false);
-// officer: settings
+// officer: the group record and monthly-update entries are server-only (review: forged lock, moved date)
 await t('treasurer cannot change the interest rate',tre.doc('meta/state').update({rate:0.01}),false);
-await t('treasurer takes the monthly-update lock',tre.doc('meta/state').update({lock:{by:'m3',until:9e12}}),true);
-{const b=tre.batch();b.set(tre.doc('txns/j1'),{type:'INT',mid:'m3',amt:12,by:'system',month:'2027-02'});b.set(tre.doc('txns/j2'),{type:'A80',mid:'m2',amt:5,by:'system'});b.set(tre.doc('txns/j3'),{type:'DEF',mid:'m1',amt:300,by:'system'});b.update(tre.doc('meta/state'),{date:'2027-01-06',lock:null});
- await t('lock holder writes the monthly update in one batch (incl. own entries)',b.commit(),true)}
-await t("after the lock is released, 'system' entries are refused",tre.doc('txns/j4').set({type:'A20',mid:'m3',amt:5,by:'system'}),false);
+await t('treasurer cannot set a monthly-update lock',tre.doc('meta/state').update({lock:{by:'m3',until:9e12}}),false);
+await t('treasurer cannot move the records date forward',tre.doc('meta/state').update({date:'2027-03-01'}),false);
+await t('treasurer cannot rewind the records date',tre.doc('meta/state').update({date:'2026-01-01'}),false);
+await t('admin cannot change the group record either',kz.doc('meta/state').update({date:'2027-01-06',closed:{'2027-01':'2027-01-06'}}),false);
+await t("treasurer cannot write 'system' entries for a member",tre.doc('txns/j1').set({type:'A80',mid:'m2',amt:5,by:'system'}),false);
+await t("treasurer cannot write 'system' entries for themselves",tre.doc('txns/j2').set({type:'A80',mid:'m3',amt:50,by:'system'}),false);
 // officer: intentions
 await t('treasurer confirms a member payment',tre.doc('intentions/i1').update({status:'verified',received:300,verifiedBy:'m3',verifiedAt:'2026-12-23'}),true);
 await tre.doc('intentions/i2').set({mid:'m3',total:300,status:'submitted'});
@@ -77,7 +79,7 @@ await kz.doc('loans/l1').update({approvals:['m1'],status:'pending'});
 await t('second approval marks the loan approved',tre.doc('loans/l1').update({approvals:['m1','m3'],status:'approved'}),true);
 await t('treasurer pays out a member loan',tre.doc('loans/l1').update({status:'active',disbursedAt:'2026-12-23',lastCharged:'2027-01'}),true);
 await t('officer cannot change a loan amount',kz.doc('loans/l1').update({amount:9}),false);
-await t('lastCharged only changes during the monthly update',kz.doc('loans/l1').update({lastCharged:'2027-02'}),false);
+await t('officers cannot stamp lastCharged (server-only)',kz.doc('loans/l1').update({lastCharged:'2027-02'}),false);
 await t('chair gives the second approval to the treasurer loan',cha.doc('loans/lt').update({approvals:['m1','m5'],status:'approved'}),true);
 await t('treasurer cannot pay out own loan',tre.doc('loans/lt').update({status:'active',disbursedAt:'2026-12-23',lastCharged:'2027-01'}),false);
 await t('treasurer closes a fully repaid member loan',tre.doc('loans/l1').update({status:'closed',closedAt:'2027-01-05'}),true);

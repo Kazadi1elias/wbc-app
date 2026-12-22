@@ -49,6 +49,7 @@ Do these **in this order**. Steps 1 to 3 are in the Firebase console (https://co
 6. **Create the group.** Open the app > **First time here? Create your account** with your own email > open the confirmation email > **Continue** > **Set up the group**. You become the first admin, and records start that day.
 7. **Add the members.** Admin tab > Add a member: name and **the email they'll sign in with** (plus phone and next of kin). Tick the K250 registration fee if it's been paid. Then tick roles (chair, treasurer, committee) in the Members table.
 8. **Tell members:** open the link, tap **First time here? Create your account** with that same email, confirm it from their inbox, and they're in.
+9. **Start the server script** that runs the monthly update every morning: follow `apps-script/SETUP.md` (about 10 minutes). Without it, no interest is charged and no window closes.
 
 ### How access works
 
@@ -60,7 +61,7 @@ Do these **in this order**. Steps 1 to 3 are in the Firebase console (https://co
 
 ### Monthly jobs
 
-On each **22nd** the app charges interest and opens the payment window; on each **6th** it closes the window, records defaults and shares the interest 80/20. These run by themselves **the first time an officer opens the app** on or after those days, exactly once (a lock stops two officers running them together). Until then members see "Monthly update waiting for an officer". Admins can also press **Run the monthly update now** on the Admin tab.
+On each **22nd** interest is charged and the payment window opens; on each **6th** the window closes, defaults are recorded and the interest is shared 80/20. The **server script** (`apps-script/Code.gs`, a free Google Apps Script) does this every morning between 07:00 and 08:00 and moves the records date to today, saving it all in one atomic commit. Phones never run it, and the rules stop any phone, officers included, from changing the group record or writing monthly-update entries. Admins see the records date on the Admin tab.
 
 ### Interim rules and backups
 
@@ -69,4 +70,4 @@ On each **22nd** the app charges interest and opens the payment window; on each 
 
 ### Testing the rules
 
-`tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`. It copies the rules into `tests/` with a test founder email (`kz@x.com`) before running 70 allow/deny cases.
+`tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`. It copies the rules into `tests/` with a test founder email (`kz@x.com`) before running 73 allow/deny cases.
