@@ -748,15 +748,22 @@ async function bootUser(u){
  authView='loading';render();
  const email=(u.email||'').toLowerCase();
  try{
-  const a=await db.doc('access/'+email).get();
+  /* Ask Firebase's servers, never the phone's offline copy: a stale or empty copy must not decide who is a member. */
+  const fromServer={source:'server'};
+  const a=await db.doc('access/'+email).get(fromServer);
   if(!a.exists||a.data().active===false){
    /* Only members and the founder may read the group record; anyone else is refused, which means "not a member". */
-   let g=null;try{g=await db.doc('meta/state').get()}catch(x){if(!x||x.code!=='permission-denied')throw x}
+   let g=null;try{g=await db.doc('meta/state').get(fromServer)}catch(x){if(!x||x.code!=='permission-denied')throw x}
    authView=(!a.exists&&g&&!g.exists)?'setup':'notmember';return render()}
   acc=a.data();meId=acc.mid;authView=null;render();
   const t2=setTimeout(()=>{if(!S.ready.st)startFail('Still connecting','The shared records are taking long to load. Check your connection, then try again.')},15000);
   subscribeAll(e=>startFail('Could not load the records',e),t2);
- }catch(e){startFail('Could not load the records',e)}
+ }catch(e){
+  /* Can't reach the servers yet (offline, weak signal): keep loading and try again, rather than guessing. */
+  if(e&&(e.code==='unavailable'||/offline/i.test(e.message||''))){authView='loading';render();
+   $('#main').innerHTML='<div class="card"><h2>Waiting for a connection…</h2><p class="muted">The app needs to reach the group\'s records to sign you in. It will keep trying.</p><p><button class="btn" data-act="reload">Try again now</button></p></div>';
+   clearTimeout(bootUser.retry);bootUser.retry=setTimeout(()=>{if(fbUser===u)bootUser(u)},5000);return}
+  startFail('Could not load the records',e)}
 }
 
 /* ---------- rendering ---------- */
@@ -766,7 +773,12 @@ function render(){
  if(!S.ready.st)return;
  if(!S.st){if(PROD()){authView='setup';renderAuth();return}renderSetup();return}
  me=S.members.find(m=>m.id===meId)||null;
- if(PROD()&&!me){if(S.ready.members){authView='notmember';renderAuth()}return}
+ if(PROD()&&!me){
+  /* Only decide "not a member" from the server's answer: a phone's empty offline copy can arrive first and
+     must not lock the screen. Until then keep showing the loading card. */
+  if(S.ready.members&&S.fresh.members){authView='notmember';renderAuth()}
+  else $('#main').innerHTML='<div class="card"><h2>Loading the group\'s records…</h2></div>';
+  return}
  renderClock();
  if(!me){$('#tabs').innerHTML='';if(guest==='const'){renderGuestConst();return}renderSignIn();return}
  const tabs=[['home','My account'],['save','Save'],['repay','Repay loan'],['loans','Loans'],['group','Group'],['stmt','Statement']];
