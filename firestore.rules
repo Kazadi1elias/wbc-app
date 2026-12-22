@@ -24,7 +24,16 @@ service cloud.firestore {
     function myMid() { return myAccess().mid; }
     function isOfficer() { return isMember() && myAccess().roles.hasAny(['committee', 'treasurer', 'chair', 'admin']); }
     function isAdmin() { return isMember() && myAccess().roles.hasAny(['admin']); }
+    function isPayer() { return isMember() && myAccess().roles.hasAny(['treasurer', 'admin']); }
     function isFounder() { return signedIn() && myEmail() == founder(); }
+    function statePath() { return /databases/$(database)/documents/meta/state; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function notMine() { return resource.data.mid != myMid(); }
+    // The officer currently holding the monthly-update lock (set in meta/state before the update runs).
+    function runningUpdate() {
+      return get(statePath()).data.get('lock', null) != null
+        && get(statePath()).data.lock.by == myMid();
+    }
     function noGroupYet() { return !exists(/databases/$(database)/documents/meta/state); }
 
     // First-admin setup must write the group settings, the founder's member record and the founder's
@@ -40,7 +49,10 @@ service cloud.firestore {
     match /meta/state {
       allow read: if isMember() || isFounder();
       allow create: if setupStep();
-      allow update: if isOfficer();
+      // Officers only move the date forward and record which windows opened/closed (monthly update).
+      // The money figures (rate, amounts, cap, approvals, deadline) are changed by admins in the console.
+      allow update: if isOfficer()
+        && changed().hasOnly(['date', 'opened', 'closed', 'lock']);
       allow delete: if false;
     }
 
@@ -64,8 +76,31 @@ service cloud.firestore {
       allow read: if isMember();
       allow create: if isMember()
         && request.resource.data.mid == myMid()
-        && request.resource.data.status == 'pending';
-      allow update: if isOfficer();
+        && request.resource.data.status == 'pending'
+        && request.resource.data.get('approvals', []).size() == 0;
+      // Officers can only move a loan along its allowed steps, and never on their own loan
+      // (except the monthly update stamping which month's interest was charged).
+      allow update: if isOfficer() && request.resource.data.mid == resource.data.mid && (
+        // approve: add yourself to the approvals; 'approved' only with enough approvals
+        (notMine() && resource.data.status == 'pending'
+          && changed().hasOnly(['approvals', 'status'])
+          && request.resource.data.approvals.toSet() == resource.data.get('approvals', []).toSet().union([myMid()].toSet())
+          && (request.resource.data.status == 'pending'
+              || (request.resource.data.status == 'approved'
+                  && request.resource.data.approvals.size() >= get(statePath()).data.approvals)))
+        // decline
+        || (notMine() && resource.data.status == 'pending' && request.resource.data.status == 'rejected'
+          && changed().hasOnly(['status', 'reason', 'rejectedBy'])
+          && request.resource.data.rejectedBy == myMid())
+        // pay out (treasurer or admin)
+        || (notMine() && isPayer() && resource.data.status == 'approved' && request.resource.data.status == 'active'
+          && changed().hasOnly(['status', 'disbursedAt', 'lastCharged']))
+        // close when fully repaid (treasurer or admin confirming a repayment)
+        || (notMine() && isPayer() && resource.data.status == 'active' && request.resource.data.status == 'closed'
+          && changed().hasOnly(['status', 'closedAt']))
+        // monthly update: note which month's interest has been charged
+        || (resource.data.status == 'active' && runningUpdate() && changed().hasOnly(['lastCharged']))
+      );
       allow delete: if false;
     }
 
@@ -74,13 +109,22 @@ service cloud.firestore {
       allow create: if isMember()
         && request.resource.data.mid == myMid()
         && request.resource.data.status == 'submitted';
-      allow update: if isOfficer();
+      // A treasurer or admin confirms money received, never for their own payment.
+      allow update: if isPayer() && notMine()
+        && resource.data.status == 'submitted' && request.resource.data.status == 'verified'
+        && request.resource.data.verifiedBy == myMid()
+        && changed().hasOnly(['status', 'received', 'verifiedBy', 'verifiedAt']);
       allow delete: if false;
     }
 
+    // Ledger entries are signed by the officer who makes them ('by'), or 'system' for the monthly update,
+    // which only the officer holding the update lock can write. No officer writes their own entries by hand.
     match /txns/{id} {
       allow read: if isMember();
-      allow create: if isOfficer();
+      allow create: if isOfficer()
+        && request.resource.data.get('by', '') in [myMid(), 'system']
+        && (request.resource.data.by != 'system' || runningUpdate())
+        && (request.resource.data.get('mid', '') != myMid() || request.resource.data.by == 'system');
       allow update, delete: if false;
     }
   }

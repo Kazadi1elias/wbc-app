@@ -69,4 +69,4 @@ On each **22nd** the app charges interest and opens the payment window; on each 
 
 ### Testing the rules
 
-`tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`. It copies the rules into `tests/` with a test founder email (`kz@x.com`) before running 48 allow/deny cases.
+`tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`. It copies the rules into `tests/` with a test founder email (`kz@x.com`) before running 70 allow/deny cases.

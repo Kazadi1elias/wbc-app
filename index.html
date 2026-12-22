@@ -575,7 +575,8 @@ function toast(t,bad){const e=$('#toast');e.textContent=t;e.style.opacity=1;e.st
 
 /* ---------- writes: one queue, applied locally first ---------- */
 let q=Promise.resolve();
-function W(fn){pending++;q=q.then(fn).catch(e=>toast('Could not save: '+(e&&e.message||e),1)).finally(()=>{pending--;if(!pending)flush()});return q}
+let jobMode=false;
+function W(fn){if(jobMode){fn();return q}pending++;q=q.then(fn).catch(e=>toast('Could not save: '+(e&&e.message||e),1)).finally(()=>{pending--;if(!pending)flush()});return q}
 function addTxn(t){const o={id:rid(),ts:stamp(),by:me?me.id:'system',...t};S.txns.push(o);const{id,...data}=o;W(()=>db.collection('txns').doc(id).set(data));return o}
 function putDoc(coll,arr,o){arr.push(o);const{id,...data}=o;W(()=>db.collection(coll).doc(id).set(data))}
 function upd(coll,obj,fields){Object.assign(obj,fields);W(()=>db.collection(coll).doc(obj.id).update(fields))}
@@ -656,7 +657,25 @@ async function autoJobs(manual){
   if(v.lock&&v.lock.until>Date.now())throw new Error('LOCKED');
   from=v.date;tr.update(ref,{lock:{by:me.id,until:Date.now()+120000}})})}
  catch(e){const m=e&&e.message;if(manual||m!=='DONE'&&m!=='LOCKED'){if(m==='DONE')toast('Records are already up to date');else if(m==='LOCKED')toast('Another officer is running the monthly update right now.');else toast('Could not run the monthly update: '+(m||e),1)}return}
- S.st.date=from;await advance(daysBetween(from,t),{lock:null},'Monthly update done: records are up to '+dName(t));
+ await runJobsAtomic(from,t);
+}
+/* Live mode: every entry of a monthly update, the new date and the lock release go into ONE batch.
+   Either all of it is saved or none of it is, so a failed entry can never be skipped by a date that moved on. */
+async function runJobsAtomic(from,t){
+ busy=true;render();
+ const real=db,bt=real.batch();let ops=0;
+ const ref=path=>{const r=real.doc(path);return{set:(d,o)=>{ops++;if(o)bt.set(r,d,o);else bt.set(r,d);return Promise.resolve()},update:d=>{ops++;bt.update(r,d);return Promise.resolve()}}};
+ db={doc:ref,collection:c=>({doc:id=>ref(c+'/'+id)})};jobMode=true;
+ try{let d=from;st().date=from;while(d<t){d=addDays(d,1);st().date=d;if(day(d)===22)openWindow(d);if(day(d)===6)closeWindow(d)}saveState({date:t,lock:null})}
+ finally{db=real;jobMode=false}
+ try{
+  if(ops>490)throw new Error('the update has '+ops+' entries, more than one save can hold');
+  await bt.commit();busy=false;flush();toast('Monthly update done: records are up to '+dName(t));
+ }catch(e){
+  busy=false;try{await real.doc('meta/state').update({lock:null})}catch(x){}
+  toast('Monthly update not saved, nothing was changed. Open the app again to retry. ('+(e&&e.message||e)+')',1);
+  bootUser(fbUser);
+ }
 }
 function rewindPlan(X){return{tx:S.txns.filter(t=>t.date>X),ln:S.loans.filter(l=>l.date>X),lnBack:S.loans.filter(l=>l.date<=X&&((l.disbursedAt||'')>X||(l.closedAt||'')>X)),it:S.intents.filter(i=>i.date>X),itBack:S.intents.filter(i=>i.date<=X&&(i.verifiedAt||'')>X)}}
 function autoPlan(){const s=st(),w=win(s.date);if(!w.open||(s.closed||{})[w.month])return null;const c=calc();return S.members.filter(m=>m.active!==false&&(m.joinMonth||'')<=w.month).map(mm=>{const m=c.M[mm.id],cur=Math.max(0,s.mand-(m.savM[w.month]||0))+Math.max(0,s.social-(m.socM[w.month]||0));return{id:mm.id,amt:Math.round((cur+m.arrearsTotal+m.penOwed)*100)/100}}).filter(x=>x.amt>.004)}
