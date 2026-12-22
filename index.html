@@ -550,7 +550,7 @@ function win(s){const d=day(s),M=mOf(s);if(d>=22)return{open:true,month:mAdd(M,1
 const LBL={REG:'Registration fee',SAV:'Mandatory savings',XSAV:'Extra savings',SOC:'Social contribution',SOCX:'Social fund expense',PEN:'Penalty charged',PENP:'Penalty paid',DEF:'Missed K300 (default)',DISB:'Loan paid out',INT:'Interest charged (12%)',INTP:'Interest paid',PRIN:'Principal repaid',A80:'80% savings share (provisional)',A20:'20% borrower share (provisional)'};
 const ROLES=['member','committee','treasurer','chair','admin'];
 /* Header status light. Change the word, or set to '' to hide it when onboarding ends. */
-const PHASE='Onboarding';
+const PHASE='';
 {const ph=document.getElementById('phase');if(ph&&PHASE){document.getElementById('phase-t').textContent=PHASE;ph.setAttribute('aria-label','Status: '+PHASE);ph.hidden=false}}
 
 const S={st:null,stSaved:null,members:[],loans:[],intents:[],txns:[],ready:{},fresh:{}};
