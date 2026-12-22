@@ -50,7 +50,8 @@ function installDailyTrigger() {
 /** C. Every 10 minutes: invite each active member who hasn't been invited yet, or whom an admin asked to invite again.
  *  Each invitation goes in three steps, so nobody gets the same one twice and no 'Send again' is lost:
  *    1. claim: inviteClaim = now and inviteRequested = false, saved only if the member record is exactly as read;
- *    2. send the email (if sending fails, the claim is released and the next run tries again);
+ *    2. send the email (if sending fails, the claim is released and the next run tries again; a 'Send again'
+ *       pressed meanwhile is never cleared);
  *    3. record: invitedAt, and clear the claim. A 'Send again' pressed meanwhile stays set for the next run.
  *  A claim left by a run that stopped after sending is never resent: after 30 minutes it is recorded as sent. */
 function sendInvites() {
@@ -74,7 +75,9 @@ function sendInvites() {
     try { send(String(m.email).toLowerCase(), e.subject, e.html, e.text); }
     catch (err) {
       Logger.log('Invitation to ' + m.email + ' not sent: ' + err.message);
-      tryCommit([{ kind: 'update', path: path, data: { inviteClaim: null, inviteRequested: wasRequested } }]);
+      // Release the claim. Never write inviteRequested = false here: a 'Send again' pressed during the send must survive.
+      // If this send was itself a 'Send again', ask again so it is retried (a first invitation retries anyway: no invitedAt).
+      tryCommit([{ kind: 'update', path: path, data: wasRequested ? { inviteClaim: null, inviteRequested: true } : { inviteClaim: null } }]);
       return;
     }
     tryCommit([{ kind: 'update', path: path, data: { invitedAt: fmt(now), inviteClaim: null } }]);
