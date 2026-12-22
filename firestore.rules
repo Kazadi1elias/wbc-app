@@ -31,6 +31,8 @@ service cloud.firestore {
     function isFounder() { return signedIn() && myEmail() == founder(); }
     function statePath() { return /databases/$(database)/documents/meta/state; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function okText(k, n) { return !(k in request.resource.data) || (request.resource.data[k] is string && request.resource.data[k].size() <= n); }
+    function okContact() { return okText('phone', 30) && okText('kinName', 80) && okText('kinRel', 40) && okText('kinPhone', 30); }
     function state() { return get(statePath()).data; }
     // Lusaka time (UTC+2, no daylight saving) by the server's clock.
     function lusaka() { return request.time + duration.value(2, 'h'); }
@@ -84,7 +86,10 @@ service cloud.firestore {
     match /members/{id} {
       allow read: if isMember();
       allow create: if (isAdmin() && updateNotDue()) || (setupStep() && request.resource.data.email == myEmail());
-      allow update: if isAdmin() && updateNotDue() && id != myMid();
+      // Admins edit other members. Every member (admins too) can keep their own phone and next of kin up to date,
+      // and nothing else on their own record: never their name, email, roles or invitation fields.
+      allow update: if (isAdmin() && updateNotDue() && id != myMid())
+        || (isMember() && id == myMid() && changed().hasOnly(['phone', 'kinName', 'kinRel', 'kinPhone']) && okContact());
       allow delete: if false;
     }
 

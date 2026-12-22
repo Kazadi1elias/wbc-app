@@ -68,6 +68,15 @@ await t('member cannot write ledger',bob.doc('txns/x1').set({type:'XSAV',mid:'m2
 await t('member cannot change settings',bob.doc('meta/state').update({rate:0}),false);
 await t('member cannot give self admin',bob.doc('access/bob@x.com').update({roles:['member','admin']}),false);
 await t('member cannot edit own member record',bob.doc('members/m2').update({roles:['admin']}),false);
+await t('member updates own phone and next of kin',bob.doc('members/m2').update({phone:'0977 123456',kinName:'Mary Banda',kinRel:'Sister',kinPhone:'0966 654321'}),true);
+await t('member cannot change own name with next of kin',bob.doc('members/m2').update({kinName:'Mary',name:'Robert'}),false);
+await t('member cannot change own email',bob.doc('members/m2').update({email:'other@x.com'}),false);
+await t('member cannot mark own invitation fields',bob.doc('members/m2').update({phone:'1',inviteRequested:true}),false);
+await t('next of kin must be text',bob.doc('members/m2').update({kinName:{evil:true}}),false);
+await t('next of kin name has a length limit',bob.doc('members/m2').update({kinName:'x'.repeat(81)}),false);
+await t('member cannot edit another member\'s next of kin',bob.doc('members/m1').update({kinName:'Someone'}),false);
+await t('admin can update own next of kin',kz.doc('members/m1').update({kinName:'Bee',kinPhone:'0955 000000'}),true);
+await t('admin still cannot change own roles',kz.doc('members/m1').update({roles:['member']}),false);
 
 // ---- the group record and monthly-update entries are server-only ----
 await t('treasurer cannot change the interest rate',tre.doc('meta/state').update({rate:0.01}),false);
