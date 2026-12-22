@@ -31,6 +31,7 @@ The script needs **write** access to the Firebase project:
 ## Good to know
 
 - **Each day's run is logged.** Open **Executions** to see each run, and the line "Saved. Update from … to …" listing the jobs it ran.
+- **The app pauses changes on job days until the update has run.** On the 22nd and the 6th, from midnight until that morning's update finishes (07:00 to 08:00), the app won't accept changes: loan requests, payments, approvals or new members. Anyone who tries is told the update runs that morning. This is how the update always works from records nobody is changing. If the script ever stops running, that pause doesn't lift, so a stuck app on the 22nd or 6th means: check **Executions**.
 - **A missed day catches up.** If a morning is missed, for example during a Google outage, the next run catches up on every 22nd and 6th in between, in order.
 - **To change the money settings** (amounts, interest rate, loan cap, penalty, approvals, deadline), edit `meta/state` in the Firebase console. The app and this script read them from there.
 

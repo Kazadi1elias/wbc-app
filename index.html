@@ -576,7 +576,14 @@ function toast(t,bad){const e=$('#toast');e.textContent=t;e.style.opacity=1;e.st
 /* ---------- writes: one queue, applied locally first ---------- */
 let q=Promise.resolve();
 let jobMode=false;
-function W(fn){if(jobMode){fn();return q}pending++;q=q.then(fn).catch(e=>toast('Could not save: '+(e&&e.message||e),1)).finally(()=>{pending--;if(!pending)flush()});return q}
+function W(fn){if(jobMode){fn();return q}pending++;q=q.then(fn).catch(e=>toast(saveErr(e),1)).finally(()=>{pending--;if(!pending)flush()});return q}
+/* Live mode: several writes that belong together (a payout, a confirmed payment) are saved as one batch:
+   all of them or none. If the batch is refused, the app reloads the records so nothing unsaved stays on screen. */
+function atomic(fn){if(!PROD()){fn();return}
+ const real=db,bt=real.batch(),bref=p=>{const r=real.doc(p);return{set:(d,o)=>{if(o)bt.set(r,d,o);else bt.set(r,d);return Promise.resolve()},update:d=>{bt.update(r,d);return Promise.resolve()}}};
+ db={doc:bref,collection:c=>({doc:id=>bref(c+'/'+id)})};jobMode=true;
+ try{fn()}finally{db=real;jobMode=false}
+ W(()=>bt.commit().catch(e=>{setTimeout(()=>bootUser(fbUser),1500);throw e}))}
 function addTxn(t){const o={id:rid(),ts:stamp(),by:me?me.id:'system',...t};S.txns.push(o);const{id,...data}=o;W(()=>db.collection('txns').doc(id).set(data));return o}
 function putDoc(coll,arr,o){arr.push(o);const{id,...data}=o;W(()=>db.collection(coll).doc(id).set(data))}
 function upd(coll,obj,fields){Object.assign(obj,fields);W(()=>db.collection(coll).doc(obj.id).update(fields))}
@@ -902,6 +909,7 @@ function vConst(){const t=id=>{const e=document.getElementById(id);return e?e.in
 
 /* ---------- actions ---------- */
 const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
+function saveErr(e){if(PROD()&&e&&e.code==='permission-denied')return S.st&&S.st.date<todayStr()?'Not saved: the monthly update runs this morning between 07:00 and 08:00. Try again after that.':'Not saved: the records refused this change. Check that your phone\'s date and time are correct, then try again.';return'Could not save: '+(e&&e.message||e)}
 const authErr=x=>{const c=(x&&x.code)||'';return({'auth/invalid-credential':'Email or password is wrong.','auth/invalid-login-credentials':'Email or password is wrong.','auth/wrong-password':'Email or password is wrong.','auth/user-not-found':'Email or password is wrong.','auth/email-already-in-use':'An account already exists for this email. Sign in, or use Forgot password.','auth/weak-password':'Choose a stronger password (at least 8 characters).','auth/invalid-email':'That email address doesn\'t look right.','auth/missing-email':'Enter your email address.','auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.','auth/network-request-failed':'No connection. Check your internet and try again.'})[c]||(x&&x.message)||String(x)};
 const A={
  tab:d=>{tab=d.k;render();window.scrollTo(0,0)},
@@ -944,12 +952,12 @@ const A={
  loanreq:()=>{const s=st(),c=calc(),m=c.M[me.id],a=+val('lr-a');if(!(a>0))return toast('Enter an amount',1);if(a>m.limit+.004)return toast('Above your limit of '+K(m.limit),1);putDoc('loans',S.loans,{id:rid(),mid:me.id,amount:a,purpose:val('lr-p'),status:'pending',approvals:[],date:s.date,ts:stamp()});toast('Request sent to the committee');render()},
  approve:d=>{const l=S.loans.find(x=>x.id===d.id);if(!l||l.mid===me.id)return;const ap=[...new Set([...(l.approvals||[]),me.id])];upd('loans',l,{approvals:ap,status:ap.length>=st().approvals?'approved':'pending'});toast(ap.length>=st().approvals?'Approved: ready for payout':'Approval recorded');render()},
  reject:d=>{const l=S.loans.find(x=>x.id===d.id);if(!l||l.mid===me.id)return;upd('loans',l,{status:'rejected',reason:val('rj-'+d.id)||'No reason given',rejectedBy:me.id});toast('Request declined');render()},
- verify:d=>{const i=S.intents.find(x=>x.id===d.id);if(!i||i.mid===me.id)return toast('You can\'t confirm your own payment',1);const a=+val('rv-'+d.id),lp=+val('rl-'+d.id)||0;if(!(a>0))return toast('Enter the amount received',1);const parts=i.kind==='loan'?applyPayment(i.mid,a,a,'Loan repayment for '+mName(i.month),'loan'):i.kind==='save'?applyPayment(i.mid,a,0,'Savings for '+mName(i.month),'save'):applyPayment(i.mid,a,lp,'Payment for '+mName(i.month));upd('intentions',i,{status:'verified',received:a,verifiedBy:me.id,verifiedAt:st().date});toast('Applied: '+parts.join(', '));render()},
- adhoc:()=>{if(val('ad-m')===me.id)return toast('You can\'t record your own payment',1);const a=+val('ad-a');if(!(a>0))return toast('Enter the amount received',1);const k=val('ad-k');const parts=applyPayment(val('ad-m'),a,k==='loan'?a:0,k==='loan'?'Loan repayment recorded by treasurer':'Savings recorded by treasurer',k);toast('Applied: '+parts.join(', '));render()},
- disburse:d=>{const s=st(),l=S.loans.find(x=>x.id===d.id),c=calc();if(!l||l.mid===me.id)return toast('You can\'t pay out your own loan',1);if(l.amount>c.G.pool+.004)return toast('Not enough cash in the pool',1);const w=win(s.date);
+ verify:d=>{const i=S.intents.find(x=>x.id===d.id);if(!i||i.mid===me.id)return toast('You can\'t confirm your own payment',1);const a=+val('rv-'+d.id),lp=+val('rl-'+d.id)||0;if(!(a>0))return toast('Enter the amount received',1);let parts;atomic(()=>{parts=i.kind==='loan'?applyPayment(i.mid,a,a,'Loan repayment for '+mName(i.month),'loan'):i.kind==='save'?applyPayment(i.mid,a,0,'Savings for '+mName(i.month),'save'):applyPayment(i.mid,a,lp,'Payment for '+mName(i.month));upd('intentions',i,{status:'verified',received:a,verifiedBy:me.id,verifiedAt:st().date})});toast('Applied: '+parts.join(', '));render()},
+ adhoc:()=>{if(val('ad-m')===me.id)return toast('You can\'t record your own payment',1);const a=+val('ad-a');if(!(a>0))return toast('Enter the amount received',1);const k=val('ad-k');let parts;atomic(()=>{parts=applyPayment(val('ad-m'),a,k==='loan'?a:0,k==='loan'?'Loan repayment recorded by treasurer':'Savings recorded by treasurer',k)});toast('Applied: '+parts.join(', '));render()},
+ disburse:d=>{const s=st(),l=S.loans.find(x=>x.id===d.id),c=calc();if(!l||l.mid===me.id)return toast('You can\'t pay out your own loan',1);if(l.amount>c.G.pool+.004)return toast('Not enough cash in the pool',1);const w=win(s.date);atomic(()=>{
   addTxn({type:'DISB',mid:l.mid,ref:l.id,amt:l.amount,date:s.date,month:w.month,note:'Loan paid out'});
   if(!w.open){addTxn({type:'INT',mid:l.mid,ref:l.id,month:w.month,amt:l.amount*s.rate,date:s.date,note:'First 12%, due in the '+mName(w.month)+' window'});upd('loans',l,{status:'active',disbursedAt:s.date,lastCharged:w.month})}
-  else upd('loans',l,{status:'active',disbursedAt:s.date,lastCharged:w.month});toast('Loan paid out');render()},
+  else upd('loans',l,{status:'active',disbursedAt:s.date,lastCharged:w.month});});toast('Loan paid out');render()},
  socx:()=>{const a=+val('sx-a');if(!(a>0))return toast('Enter an amount',1);addTxn({type:'SOCX',amt:a,date:st().date,note:val('sx-n')||'Social expense'});toast('Expense recorded');render()},
  all:()=>{showAll=true;render()},
  adv:d=>advance(+d.n),

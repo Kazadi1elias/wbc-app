@@ -31,6 +31,24 @@ service cloud.firestore {
     function isFounder() { return signedIn() && myEmail() == founder(); }
     function statePath() { return /databases/$(database)/documents/meta/state; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function state() { return get(statePath()).data; }
+    // Lusaka time (UTC+2, no daylight saving) by the server's clock.
+    function lusaka() { return request.time + duration.value(2, 'h'); }
+    // A 'YYYY-MM-DD' date the app writes must be today in Lusaka: nothing back- or forward-dated.
+    function isToday(s) {
+      return s is string && s.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && timestamp.date(int(s.split('-')[0]), int(s.split('-')[1]), int(s.split('-')[2])) == lusaka().date();
+    }
+    // A 'YYYY-MM' month must be the current payment window's month: this month up to the 5th, next month from the 6th.
+    function isWindowMonth(m) {
+      return m is string && m.matches('[0-9]{4}-[0-9]{2}')
+        && ((lusaka().day() > 5 && int(m.split('-')[0]) * 12 + int(m.split('-')[1]) == lusaka().year() * 12 + lusaka().month() + 1)
+          || (lusaka().day() <= 5 && int(m.split('-')[0]) * 12 + int(m.split('-')[1]) == lusaka().year() * 12 + lusaka().month()));
+    }
+    // From midnight on a job day (22nd, 6th) until the server script has run that day's monthly update, the app
+    // can't change the records, so the update always works from a complete, unchanging snapshot.
+    // The script sets writableUntil to the start of the next job day each time it runs.
+    function updateNotDue() { return !('writableUntil' in state()) || request.time < state().writableUntil; }
     function notMine() { return resource.data.mid != myMid(); }
     function noGroupYet() { return !exists(/databases/$(database)/documents/meta/state); }
 
@@ -64,19 +82,20 @@ service cloud.firestore {
 
     match /members/{id} {
       allow read: if isMember();
-      allow create: if isAdmin() || (setupStep() && request.resource.data.email == myEmail());
-      allow update: if isAdmin() && id != myMid();
+      allow create: if (isAdmin() && updateNotDue()) || (setupStep() && request.resource.data.email == myEmail());
+      allow update: if isAdmin() && updateNotDue() && id != myMid();
       allow delete: if false;
     }
 
     match /loans/{id} {
       allow read: if isMember();
-      allow create: if isMember()
+      allow create: if isMember() && updateNotDue()
         && request.resource.data.mid == myMid()
         && request.resource.data.status == 'pending'
-        && request.resource.data.get('approvals', []).size() == 0;
+        && request.resource.data.get('approvals', []).size() == 0
+        && isToday(request.resource.data.date);
       // Officers can only move a loan along its allowed steps, and never on their own loan.
-      allow update: if isOfficer() && request.resource.data.mid == resource.data.mid && (
+      allow update: if isOfficer() && updateNotDue() && request.resource.data.mid == resource.data.mid && (
         // approve: add yourself to the approvals; 'approved' only with enough approvals
         (notMine() && resource.data.status == 'pending'
           && changed().hasOnly(['approvals', 'status'])
@@ -90,34 +109,53 @@ service cloud.firestore {
           && request.resource.data.rejectedBy == myMid())
         // pay out (treasurer or admin)
         || (notMine() && isPayer() && resource.data.status == 'approved' && request.resource.data.status == 'active'
-          && changed().hasOnly(['status', 'disbursedAt', 'lastCharged']))
+          && changed().hasOnly(['status', 'disbursedAt', 'lastCharged'])
+          && isToday(request.resource.data.disbursedAt) && isWindowMonth(request.resource.data.lastCharged))
         // close when fully repaid (treasurer or admin confirming a repayment)
         || (notMine() && isPayer() && resource.data.status == 'active' && request.resource.data.status == 'closed'
-          && changed().hasOnly(['status', 'closedAt']))
+          && changed().hasOnly(['status', 'closedAt']) && isToday(request.resource.data.closedAt))
       );
       allow delete: if false;
     }
 
     match /intentions/{id} {
       allow read: if isMember();
-      allow create: if isMember()
+      allow create: if isMember() && updateNotDue()
         && request.resource.data.mid == myMid()
-        && request.resource.data.status == 'submitted';
+        && request.resource.data.status == 'submitted'
+        && isToday(request.resource.data.date);
       // A treasurer or admin confirms money received, never for their own payment.
-      allow update: if isPayer() && notMine()
+      allow update: if isPayer() && updateNotDue() && notMine()
         && resource.data.status == 'submitted' && request.resource.data.status == 'verified'
         && request.resource.data.verifiedBy == myMid()
-        && changed().hasOnly(['status', 'received', 'verifiedBy', 'verifiedAt']);
+        && changed().hasOnly(['status', 'received', 'verifiedBy', 'verifiedAt'])
+        && isToday(request.resource.data.verifiedAt);
       allow delete: if false;
     }
 
-    // Ledger entries from the app are signed by the officer who makes them ('by'), never for themselves.
-    // 'system' entries (the monthly update) come only from the server script.
+    // Ledger entries from the app record money: only a treasurer or admin writes them, signed ('by') and dated today,
+    // never for themselves, and only these types. Defaults, penalties, interest shares and anything paid from a
+    // 20% share ('src') come only from the server script. Loan entries must match their loan.
+    function loanOf(t) { return get(/databases/$(database)/documents/loans/$(t.ref)).data; }
+    function okEntry(t) {
+      return t.type in ['REG', 'SAV', 'SOC', 'XSAV', 'PENP', 'SOCX']
+        || (t.type in ['INTP', 'PRIN'] && loanOf(t).mid == t.mid && loanOf(t).status == 'active')
+        // paying out an approved loan
+        || (t.type == 'DISB' && loanOf(t).mid == t.mid && loanOf(t).status == 'approved' && t.amt == loanOf(t).amount)
+        // the first month's interest when a loan is paid out between the 6th and the 21st
+        || (t.type == 'INT' && loanOf(t).mid == t.mid && loanOf(t).status == 'approved'
+            && lusaka().day() > 5 && lusaka().day() < 22 && isWindowMonth(t.month)
+            && t.amt == loanOf(t).amount * state().rate);
+    }
     match /txns/{id} {
       allow read: if isMember();
-      allow create: if isOfficer()
+      allow create: if isPayer() && updateNotDue()
         && request.resource.data.get('by', '') == myMid()
-        && request.resource.data.get('mid', '') != myMid();
+        && request.resource.data.get('mid', '') != myMid()
+        && isToday(request.resource.data.date)
+        && request.resource.data.amt is number && request.resource.data.amt > 0
+        && !('src' in request.resource.data)
+        && okEntry(request.resource.data);
       allow update, delete: if false;
     }
   }

@@ -61,7 +61,7 @@ Do these **in this order**. Steps 1 to 3 are in the Firebase console (https://co
 
 ### Monthly jobs
 
-On each **22nd** interest is charged and the payment window opens; on each **6th** the window closes, defaults are recorded and the interest is shared 80/20. The **server script** (`apps-script/Code.gs`, a free Google Apps Script) does this every morning between 07:00 and 08:00 and moves the records date to today, saving it all in one atomic commit. Phones never run it, and the rules stop any phone, officers included, from changing the group record or writing monthly-update entries. Admins see the records date on the Admin tab.
+On each **22nd** interest is charged and the payment window opens; on each **6th** the window closes, defaults are recorded and the interest is shared 80/20. The **server script** (`apps-script/Code.gs`, a free Google Apps Script) does this every morning between 07:00 and 08:00 and moves the records date to today, saving it all in one atomic commit. Phones never run it, and the rules stop any phone, officers included, from changing the group record or writing monthly-update entries. On the 22nd and 6th the app pauses changes from midnight until that morning's update has run, so the update never works from half-changed records. Admins see the records date on the Admin tab.
 
 ### Interim rules and backups
 
@@ -70,4 +70,4 @@ On each **22nd** interest is charged and the payment window opens; on each **6th
 
 ### Testing the rules
 
-`tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`. It copies the rules into `tests/` with a test founder email (`kz@x.com`) before running 73 allow/deny cases.
+`tests/` checks `firestore.rules` against Firebase's emulator (needs Node 18+ and Java 11+): `cd tests && npm install && npm test`. It copies the rules into `tests/` with a test founder email (`kz@x.com`) before running 98 allow/deny cases.

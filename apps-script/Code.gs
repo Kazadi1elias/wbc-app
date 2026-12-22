@@ -5,7 +5,7 @@
  * officers' phones:
  *   - on each 22nd: charges 12% interest on loan balances and opens the payment window;
  *   - on each 6th: closes the window, records defaults and penalties, and shares the month's interest 80/20;
- *   - and moves the records date to today.
+ *   - and moves the records date to today, and re-opens the app for changes until the next job day starts.
  * Everything is saved in ONE atomic commit, which Firestore refuses if the group record changed since it was read,
  * so an update can never be half-saved or run twice.
  *
@@ -56,12 +56,21 @@ function runMonthlyUpdate(dryRun) {
     if (day(d) === 22) { openWindow(d); ran.push('22nd job on ' + d); }
     if (day(d) === 6) { closeWindow(d); ran.push('6th job on ' + d); }
   }
-  saveState({ date: t });
+  // Re-open the app for changes until midnight before the next job day (22nd or 6th).
+  saveState({ date: t, writableUntil: nextJobStart(t) });
   var summary = 'Update from ' + from + ' to ' + t + ': ' + (ran.length ? ran.join(', ') : 'no monthly jobs due, date moved on') + '; ' + writes.length + ' writes.';
   if (dryRun) { Logger.log('DRY RUN, nothing saved. ' + summary); writes.forEach(function (w) { Logger.log(JSON.stringify(w)); }); return summary; }
   commit(writes, data.stateUpdateTime);
   Logger.log('Saved. ' + summary);
   return summary;
+}
+
+/** Midnight (Lusaka) at the start of the next 22nd or 6th after day t: from then until that morning's update has run,
+ *  the security rules refuse changes from the app, so the update always works from records nobody is changing. */
+function nextJobStart(t) {
+  var d = t;
+  do { d = addDays(d, 1); } while (day(d) !== 22 && day(d) !== 6);
+  return new Date(d + 'T00:00:00+02:00').toISOString();
 }
 
 // ===== Firestore (REST, using this Google account's access) =====
@@ -88,7 +97,14 @@ function toValue(x) {
   if (Array.isArray(x)) return { arrayValue: { values: x.filter(function (v) { return v !== undefined; }).map(toValue) } };
   return { mapValue: { fields: toFields(x) } };
 }
-function toFields(o) { var f = {}; Object.keys(o).forEach(function (k) { if (o[k] !== undefined) f[k] = toValue(o[k]); }); return f; }
+function toFields(o) {
+  var f = {};
+  Object.keys(o).forEach(function (k) {
+    if (o[k] === undefined) return;
+    f[k] = k === 'writableUntil' && typeof o[k] === 'string' ? { timestampValue: o[k] } : toValue(o[k]);   // the rules compare it with the server clock
+  });
+  return f;
+}
 function request(method, url, body) {
   var opt = { method: method, headers: headers(), muteHttpExceptions: true, contentType: 'application/json' };
   if (body) opt.payload = JSON.stringify(body);
@@ -141,6 +157,7 @@ var S = { st: null, members: [], loans: [], intents: [], txns: [] };
 var me = null, pending = 0, busy = false, incoming = {};
 var db = { doc: ref, collection: function (c) { return { doc: function (id) { return ref(c + '/' + id); } }; } };
 function render() {}
+function saveErr(e) { return String(e && e.message || e); }
 function toast(m) { Logger.log(m); }
 function useData(d) { S.st = d.st; S.members = d.members; S.loans = d.loans; S.intents = d.intents; S.txns = d.txns; }
 function today() { return Utilities.formatDate(new Date(), CONFIG.TIME_ZONE, 'yyyy-MM-dd'); }
@@ -169,7 +186,14 @@ const LBL={REG:'Registration fee',SAV:'Mandatory savings',XSAV:'Extra savings',S
 /* ---------- writes: one queue, applied locally first ---------- */
 let q=Promise.resolve();
 let jobMode=false;
-function W(fn){if(jobMode){fn();return q}pending++;q=q.then(fn).catch(e=>toast('Could not save: '+(e&&e.message||e),1)).finally(()=>{pending--;if(!pending)flush()});return q}
+function W(fn){if(jobMode){fn();return q}pending++;q=q.then(fn).catch(e=>toast(saveErr(e),1)).finally(()=>{pending--;if(!pending)flush()});return q}
+/* Live mode: several writes that belong together (a payout, a confirmed payment) are saved as one batch:
+   all of them or none. If the batch is refused, the app reloads the records so nothing unsaved stays on screen. */
+function atomic(fn){if(!PROD()){fn();return}
+ const real=db,bt=real.batch(),bref=p=>{const r=real.doc(p);return{set:(d,o)=>{if(o)bt.set(r,d,o);else bt.set(r,d);return Promise.resolve()},update:d=>{bt.update(r,d);return Promise.resolve()}}};
+ db={doc:bref,collection:c=>({doc:id=>bref(c+'/'+id)})};jobMode=true;
+ try{fn()}finally{db=real;jobMode=false}
+ W(()=>bt.commit().catch(e=>{setTimeout(()=>bootUser(fbUser),1500);throw e}))}
 function addTxn(t){const o={id:rid(),ts:stamp(),by:me?me.id:'system',...t};S.txns.push(o);const{id,...data}=o;W(()=>db.collection('txns').doc(id).set(data));return o}
 function putDoc(coll,arr,o){arr.push(o);const{id,...data}=o;W(()=>db.collection(coll).doc(id).set(data))}
 function upd(coll,obj,fields){Object.assign(obj,fields);W(()=>db.collection(coll).doc(obj.id).update(fields))}
