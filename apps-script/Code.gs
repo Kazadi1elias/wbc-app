@@ -5,6 +5,9 @@
  *   A. runs the monthly update (below), then
  *   B. once a month's window has closed, emails every active member their own statement and the treasurer(s) a
  *      full data backup; and on Mondays emails the treasurer(s) the weekly backup.
+ * And every 10 minutes:
+ *   C. emails an invitation to each member an admin has added (or asked to invite again), so they can create
+ *      their account.
  *
  * A. The monthly update, which the app used to run on officers' phones:
  *   - on each 22nd: charges 12% interest on loan balances and opens the payment window;
@@ -34,13 +37,82 @@ var CONFIG = {
 
 // ===== Entry points =====
 
-/** Run once by hand: installs the daily run (07:00 to 08:00). */
+/** Run once by hand: installs the daily run (07:00 to 08:00) and the invitations run (every 10 minutes). */
 function installDailyTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'dailyRun') ScriptApp.deleteTrigger(t);
+    if (t.getHandlerFunction() === 'dailyRun' || t.getHandlerFunction() === 'sendInvites') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('dailyRun').timeBased().everyDays(1).atHour(7).inTimezone(CONFIG.TIME_ZONE).create();
-  Logger.log('Daily run installed for 07:00-08:00 ' + CONFIG.TIME_ZONE);
+  ScriptApp.newTrigger('sendInvites').timeBased().everyMinutes(10).create();
+  Logger.log('Installed: daily run at 07:00-08:00 ' + CONFIG.TIME_ZONE + ', and invitations every 10 minutes.');
+}
+
+/** C. Every 10 minutes: invite each active member who hasn't been invited yet, or whom an admin asked to invite again.
+ *  Each invitation goes in three steps, so nobody gets the same one twice and no 'Send again' is lost:
+ *    1. claim: inviteClaim = now and inviteRequested = false, saved only if the member record is exactly as read;
+ *    2. send the email (if sending fails, the claim is released and the next run tries again; a 'Send again'
+ *       pressed meanwhile is never cleared);
+ *    3. record: invitedAt, and clear the claim. A 'Send again' pressed meanwhile stays set for the next run.
+ *  A claim left by a run that stopped after sending is never resent: after 30 minutes it is recorded as sent. */
+function sendInvites() {
+  var members = list('members'), now = Date.now(), sent = 0;
+  var fmt = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.TIME_ZONE, 'd MMM yyyy HH:mm'); };
+  members.forEach(function (m) {
+    if (m.active === false || !m.email) return;
+    var path = 'members/' + m.id;
+    if (m.inviteClaim) {
+      if (now - m.inviteClaim < 30 * 60e3) return;                     // another run is sending it right now
+      if (m.inviteRequested !== true) {                                // that run sent it but stopped before recording
+        tryCommit([{ kind: 'update', path: path, data: { invitedAt: fmt(m.inviteClaim), inviteClaim: null }, updateTime: m.__updateTime }]);
+        return;
+      }
+    } else if (m.invitedAt && m.inviteRequested !== true) return;     // already invited, nothing asked
+    if (MailApp.getRemainingDailyQuota() < 2) return;                 // the rest go out on a later run
+    var wasRequested = m.inviteRequested === true;
+    if (!tryCommit([{ kind: 'update', path: path, data: { inviteClaim: now, inviteRequested: false }, updateTime: m.__updateTime }])) return;
+    var adder = members.find(function (x) { return x.id === m.addedBy; });
+    var e = buildInvite(m, adder ? adder.name : '');
+    try { send(String(m.email).toLowerCase(), e.subject, e.html, e.text); }
+    catch (err) {
+      Logger.log('Invitation to ' + m.email + ' not sent: ' + err.message);
+      // Release the claim. Never write inviteRequested = false here: a 'Send again' pressed during the send must survive.
+      // If this send was itself a 'Send again', ask again so it is retried (a first invitation retries anyway: no invitedAt).
+      tryCommit([{ kind: 'update', path: path, data: wasRequested ? { inviteClaim: null, inviteRequested: true } : { inviteClaim: null } }]);
+      return;
+    }
+    tryCommit([{ kind: 'update', path: path, data: { invitedAt: fmt(now), inviteClaim: null } }]);
+    sent++;
+  });
+  Logger.log('Invitations sent: ' + sent);
+  return sent;
+}
+
+function buildInvite(m, adderName) {
+  var email = String(m.email).toLowerCase(), first = (m.name || '').split(' ')[0];
+  var link = CONFIG.APP_URL + '?email=' + encodeURIComponent(email);
+  var who = adderName ? esc(adderName) + ' has added you' : 'You have been added';
+  var step = function (n, s) { return '<tr><td style="vertical-align:top;padding:6px 10px 6px 0"><span style="display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:50%;background:#064E3B;color:#F8F5EB;font-weight:700;font-size:13px">' + n + '</span></td><td style="padding:6px 0;font-size:14px">' + s + '</td></tr>'; };
+  var h = '<div style="background:#F8F5EB;padding:24px 12px;font-family:Manrope,Segoe UI,Arial,sans-serif;color:#1F2937">'
+    + '<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #E6DFCC">'
+    + '<div style="background:#064E3B;color:#F8F5EB;padding:20px 24px"><div style="font-size:20px;font-weight:800">Wealth Builders Circle</div><div style="color:#D4AF37;font-size:13px;font-weight:600">Building Wealth. Together.</div></div>'
+    + '<div style="padding:22px 24px">'
+    + '<p style="margin:0 0 6px;font-size:16px">Hello ' + esc(first) + ',</p>'
+    + '<p style="margin:0 0 16px;color:#4B5563">' + who + ' to the Wealth Builders Circle app, where you can see your savings, request loans, send payment details to the treasurer and get your monthly statement.</p>'
+    + '<p style="margin:0 0 18px"><a href="' + link + '" style="background:#064E3B;color:#F8F5EB;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:8px;display:inline-block">Create your account</a></p>'
+    + '<table style="border-collapse:collapse;margin:0 0 10px">'
+    + step(1, 'Tap <b>Create your account</b>. Your email, <b>' + esc(email) + '</b>, is already filled in. Use this exact address.')
+    + step(2, 'Choose a password of at least 8 characters.')
+    + step(3, 'We send you a second email to confirm your address. Open it and tap the link (check spam or junk if you can\'t see it), then come back to the app and tap <b>Continue</b>.')
+    + step(4, 'Add the app to your phone: in Chrome on Android tap ⋮ then <b>Install app</b>; on iPhone, in Safari, tap Share then <b>Add to Home Screen</b>.')
+    + '</table>'
+    + '<p style="font-size:13px;color:#4B5563;margin:12px 0 0">Before your first contribution, please read the group\'s constitution: it\'s on the sign-in screen under <b>View constitution</b>. Already created your account? Just sign in.</p>'
+    + '<p style="font-size:12px;color:#4B5563;margin:16px 0 0">If the button doesn\'t work, open ' + esc(CONFIG.APP_URL) + ' and choose <b>First time here? Create your account</b>.</p>'
+    + '</div></div></div>';
+  var text = 'Hello ' + first + ',\n\n' + (adderName ? adderName + ' has added you' : 'You have been added') + ' to the Wealth Builders Circle app.\n\n'
+    + 'Create your account: ' + link + '\n\n1. Use this exact email: ' + email + '\n2. Choose a password (at least 8 characters).\n'
+    + '3. Confirm your email from the second message we send (check spam), then tap Continue in the app.\n'
+    + '4. Add the app to your home screen.\n\nPlease read the constitution (View constitution on the sign-in screen) before your first contribution.\n';
+  return { subject: 'You\'re invited to the Wealth Builders Circle app', html: h, text: text };
 }
 
 /** The daily job (installed by installDailyTrigger): the monthly update first, then statements and backups. */
@@ -174,7 +246,9 @@ function list(coll) {
   do {
     var j = request('get', base() + '/' + coll + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '')) || {};
     (j.documents || []).forEach(function (d) {
-      var o = fsValue({ mapValue: { fields: d.fields || {} } }); o.id = d.name.split('/').pop(); out.push(o);
+      var o = fsValue({ mapValue: { fields: d.fields || {} } }); o.id = d.name.split('/').pop();
+      Object.defineProperty(o, '__updateTime', { value: d.updateTime, enumerable: false });
+      out.push(o);
     });
     token = j.nextPageToken || '';
   } while (token);
@@ -191,11 +265,17 @@ function commit(ws, stateUpdateTime) {
   if (ws.length > 490) throw new Error('This update has ' + ws.length + ' writes, more than one commit can hold.');
   var out = ws.map(function (w) {
     var x = { update: { name: docName(w.path), fields: toFields(w.data) } };
-    if (w.kind === 'update') { x.updateMask = { fieldPaths: Object.keys(w.data) }; x.currentDocument = { exists: true }; }
+    if (w.kind === 'update') { x.updateMask = { fieldPaths: Object.keys(w.data) }; x.currentDocument = w.updateTime ? { updateTime: w.updateTime } : { exists: true }; }
     if (w.path === 'meta/state') x.currentDocument = { updateTime: stateUpdateTime };
     return x;
   });
   return request('post', base() + ':commit', { writes: out });
+}
+
+/** Like commit, but returns false (instead of throwing) if a record changed since it was read. */
+function tryCommit(ws) {
+  try { commit(ws); return true; }
+  catch (e) { if (/FAILED_PRECONDITION|ABORTED|\b400\b|\b409\b/.test(String(e.message))) { Logger.log('Skipped (record changed meanwhile): ' + ws[0].path); return false; } throw e; }
 }
 
 // The app's write helpers record into this list instead of writing straight away.

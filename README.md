@@ -47,7 +47,7 @@ Do these **in this order**. Steps 1 to 3 are in the Firebase console (https://co
 4. **Merge the production pull request** on GitHub and wait for the green tick under Actions.
 5. *(Optional)* Authentication > Templates: set the sender name to *Wealth Builders Circle* on the verification and password-reset emails.
 6. **Create the group.** Open the app > **First time here? Create your account** with your own email > open the confirmation email > **Continue** > **Set up the group**. You become the first admin, and records start that day.
-7. **Add the members.** Admin tab > Add a member: name and **the email they'll sign in with** (plus phone and next of kin). Tick the K250 registration fee if it's been paid. Then tick roles (chair, treasurer, committee) in the Members table.
+7. **Add the members.** Admin tab > Add a member: name and **the email they'll sign in with** (plus phone and next of kin). Once the server script is running (step 9), each one gets an email invitation within about 10 minutes. Tick the K250 registration fee if it's been paid. Then tick roles (chair, treasurer, committee) in the Members table.
 8. **Tell members:** open the link, tap **First time here? Create your account** with that same email, confirm it from their inbox, and they're in.
 9. **Start the server script** that runs the monthly update every morning: follow `apps-script/SETUP.md` (about 10 minutes). Without it, no interest is charged and no window closes.
 
