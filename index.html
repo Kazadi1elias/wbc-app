@@ -766,7 +766,12 @@ function render(){
  if(!S.ready.st)return;
  if(!S.st){if(PROD()){authView='setup';renderAuth();return}renderSetup();return}
  me=S.members.find(m=>m.id===meId)||null;
- if(PROD()&&!me){if(S.ready.members){authView='notmember';renderAuth()}return}
+ if(PROD()&&!me){
+  /* Only decide "not a member" from the server's answer: a phone's empty offline copy can arrive first and
+     must not lock the screen. Until then keep showing the loading card. */
+  if(S.ready.members&&S.fresh.members){authView='notmember';renderAuth()}
+  else $('#main').innerHTML='<div class="card"><h2>Loading the group\'s records…</h2></div>';
+  return}
  renderClock();
  if(!me){$('#tabs').innerHTML='';if(guest==='const'){renderGuestConst();return}renderSignIn();return}
  const tabs=[['home','My account'],['save','Save'],['repay','Repay loan'],['loans','Loans'],['group','Group'],['stmt','Statement']];
