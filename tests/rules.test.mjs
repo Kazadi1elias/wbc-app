@@ -91,6 +91,8 @@ await t("treasurer cannot write entries 'paid from 20% share'",tre.doc('txns/j4'
 
 // ---- ledger entries: treasurer/admin only, signed, today, never for themselves ----
 await t('treasurer records a member savings payment',tre.doc('txns/x2').set(entry({type:'SAV',mid:'m2',amt:250,month:WIN})),true);
+await t('treasurer records a late registration fee',tre.doc('txns/x2r').set(entry({type:'REG',mid:'m2',amt:250,note:'Registration fee recorded by treasurer'})),true);
+await t('treasurer cannot record their own registration fee',tre.doc('txns/x2s').set(entry({type:'REG',mid:'m3',amt:250})),false);
 await t('treasurer cannot back-date an entry',tre.doc('txns/x2b').set(entry({type:'SAV',mid:'m2',amt:250,date:YESTERDAY})),false);
 await t('treasurer cannot write an unsigned entry',tre.doc('txns/x2c').set({type:'SAV',mid:'m2',amt:250,date:TODAY}),false);
 await t('treasurer cannot sign an entry as someone else',tre.doc('txns/x2d').set(entry({type:'SAV',mid:'m2',amt:250,by:'m1'})),false);
