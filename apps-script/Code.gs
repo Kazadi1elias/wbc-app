@@ -511,7 +511,7 @@ function closeWindow(date){const Mo=mOf(date),s=st();if((s.closed||{})[Mo])retur
 // >>> COPIED FROM index.html: export
 /* Rows for the Excel export: plain numbers (2 decimals) and ISO dates, so they sort and total cleanly in Excel or Power BI. */
 function exportSheets(){const c=calc(),s=st(),G=c.G,r2=n=>Math.round(((+n||0)+Number.EPSILON)*100)/100,byName=(a,b)=>a.name.localeCompare(b.name);
- const summary=S.members.slice().sort(byName).map(mm=>{const m=c.M[mm.id];return{'Member':mm.name,'Email':mm.email||'','Phone':mm.phone||'','Next of kin':((mm.kinName||'')+' '+(mm.kinPhone||'')).trim(),'Roles':(mm.roles||[]).join(', '),'Joined (month)':mm.joinMonth||'','Active':mm.active!==false?'Yes':'No',
+ const summary=S.members.slice().sort(byName).map(mm=>{const m=c.M[mm.id];return{'Member':mm.name,'Email':mm.email||'','Phone':mm.phone||'','Next of kin':((mm.kinName||'')+(mm.kinRel?' ('+mm.kinRel+')':'')+' '+(mm.kinPhone||'')).trim(),'Roles':(mm.roles||[]).join(', '),'Joined (month)':mm.joinMonth||'','Active':mm.active!==false?'Yes':'No',
   'Mandatory savings':r2(m.sav),'Extra savings':r2(m.xsav),'Total savings':r2(m.savings),'Social paid':r2(m.soc),'Loan principal':r2(m.prin),'Loan interest unpaid':r2(m.int),'Loan balance':r2(m.bal),
   'Contributions owed':r2(m.arrearsTotal),'Penalties owed':r2(m.penOwed),'Missed months':m.defCount,'80% share allocated':r2(m.al80),'80% share cash-backed':r2(m.rel80),'20% share allocated':r2(m.al20),'20% share cash-backed':r2(m.rel20),'20% share used for arrears':r2(m.used20),
   'Loan limit (2.5x savings, less owed)':r2(m.limit)}});
