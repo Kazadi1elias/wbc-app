@@ -7,7 +7,9 @@
  *      full data backup; and on Mondays emails the treasurer(s) the weekly backup.
  * And every 10 minutes:
  *   C. emails an invitation to each member an admin has added (or asked to invite again), so they can create
- *      their account.
+ *      their account; and
+ *   D. tells officers about new work waiting for them: payments to confirm (treasurers), loan requests to approve
+ *      (committee, chair, treasurer, admin) and approved loans to pay out (treasurers). One email per person per run.
  *
  * A. The monthly update, which the app used to run on officers' phones:
  *   - on each 22nd: charges 12% interest on loan balances and opens the payment window;
@@ -32,19 +34,125 @@ var CONFIG = {
   REPLY_TO: '',                                     // optional: e.g. the treasurer's email, for members' questions
   BACKUP_ALSO_TO: [],                               // optional: extra backup recipients besides the treasurer(s)
   BACKUP_WEEKDAY: 1,                                // weekly backup day: 1 = Monday ... 7 = Sunday
+  ALERTS: true,                                     // email officers about payments to confirm and loans to approve or pay out
   TIME_ZONE: 'Africa/Lusaka'
 };
 
 // ===== Entry points =====
 
-/** Run once by hand: installs the daily run (07:00 to 08:00) and the invitations run (every 10 minutes). */
+/** Run once by hand (and again after pasting a new version): installs the daily run (07:00 to 08:00) and the
+ *  10-minute run (invitations and officer alerts). Old triggers from earlier versions are removed first. */
 function installDailyTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'dailyRun' || t.getHandlerFunction() === 'sendInvites') ScriptApp.deleteTrigger(t);
+    if (['dailyRun', 'sendInvites', 'everyTenMinutes'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('dailyRun').timeBased().everyDays(1).atHour(7).inTimezone(CONFIG.TIME_ZONE).create();
-  ScriptApp.newTrigger('sendInvites').timeBased().everyMinutes(10).create();
-  Logger.log('Installed: daily run at 07:00-08:00 ' + CONFIG.TIME_ZONE + ', and invitations every 10 minutes.');
+  ScriptApp.newTrigger('everyTenMinutes').timeBased().everyMinutes(10).create();
+  Logger.log('Installed: daily run at 07:00-08:00 ' + CONFIG.TIME_ZONE + ', and invitations and officer alerts every 10 minutes.');
+}
+
+/** The 10-minute job: invitations (C), then officer alerts (D). A failure in one doesn't stop the other. */
+function everyTenMinutes() {
+  var failed = null;
+  try { sendInvites(); } catch (e) { failed = e; Logger.log('Invitations failed: ' + e.message); }
+  try { sendAlerts(); } catch (e) { failed = failed || e; Logger.log('Alerts failed: ' + e.message); }
+  if (failed) throw failed;   // marks the run as failed in Executions
+}
+
+/** D. Tell officers about new work waiting for them, in one email per person per run:
+ *    - a payment a member sent to the treasurer        -> treasurers
+ *    - a loan request                                   -> everyone who can approve: committee, chair, treasurer, admin
+ *    - a loan that now has enough approvals             -> treasurers, to pay it out
+ *  Nobody is told about their own payment or loan. When no other treasurer can act on it (none set, or it is the
+ *  treasurer's own), it goes to the admins instead, who can also confirm payments and pay out loans. Each item is marked first (alertedAt or payoutAlertedAt, saved only
+ *  if the record is exactly as read), and only marked items are emailed, so nothing is announced twice. An item that
+ *  changed meanwhile, has nobody to tell yet, or would go over today's email quota waits for a later run. */
+function sendAlerts() {
+  if (CONFIG.ALERTS === false) return 0;
+  var members = list('members'), loans = list('loans'), intents = list('intentions');
+  var stampNow = Utilities.formatDate(new Date(Date.now()), CONFIG.TIME_ZONE, 'd MMM yyyy HH:mm');
+  var byId = {}; members.forEach(function (m) { byId[m.id] = m; });
+  var withRole = function (roles) {
+    return members.filter(function (m) { return m.active !== false && m.email && (m.roles || []).some(function (r) { return roles.indexOf(r) >= 0; }); });
+  };
+  var treasurers = withRole(['treasurer']), admins = withRole(['admin']);
+  var approvers = withRole(['committee', 'chair', 'treasurer', 'admin']);
+  var items = [];
+  intents.slice().sort(byTs).forEach(function (i) {
+    if (i.status === 'submitted' && !i.alertedAt) items.push({ path: 'intentions/' + i.id, field: 'alertedAt', doc: i, kind: 'pay', to: treasurers, orElse: admins });
+  });
+  loans.slice().sort(byTs).forEach(function (l) {
+    if (l.status === 'pending' && !l.alertedAt) items.push({ path: 'loans/' + l.id, field: 'alertedAt', doc: l, kind: 'approve', to: approvers });
+    else if (l.status === 'approved' && !l.payoutAlertedAt) items.push({ path: 'loans/' + l.id, field: 'payoutAlertedAt', doc: l, kind: 'payout', to: treasurers, orElse: admins });
+  });
+  var inbox = {}, people = 0, quota = MailApp.getRemainingDailyQuota() - 1;
+  items.forEach(function (it) {
+    var notOwn = function (m) { return m.id !== it.doc.mid; };
+    var to = it.to.filter(notOwn);
+    if (!to.length && it.orElse) to = it.orElse.filter(notOwn);
+    if (!to.length) return;                                               // nobody to tell yet: try again later
+    var fresh = to.filter(function (m) { return !inbox[m.email.toLowerCase()]; }).length;
+    if (people + fresh > quota) return;                                   // over today's quota: a later run
+    var data = {}; data[it.field] = stampNow;
+    if (!tryCommit([{ kind: 'update', path: it.path, data: data, updateTime: it.doc.__updateTime }])) return;
+    to.forEach(function (m) {
+      var k = m.email.toLowerCase();
+      if (!inbox[k]) { inbox[k] = { m: m, pay: [], approve: [], payout: [] }; people++; }
+      inbox[k][it.kind].push(it.doc);
+    });
+  });
+  var sent = 0;
+  Object.keys(inbox).forEach(function (addr) {
+    var e = buildAlert(inbox[addr], byId);
+    try { send(addr, e.subject, e.html, e.text); sent++; }
+    catch (err) { Logger.log('Alert to ' + addr + ' not sent: ' + err.message); }
+  });
+  Logger.log('Officer alerts sent: ' + sent);
+  return sent;
+}
+function byTs(a, b) { return (a.ts || 0) - (b.ts || 0); }
+
+function buildAlert(box, byId) {
+  var who = function (id) { return (byId[id] || {}).name || 'A member'; };
+  var first = (box.m.name || '').split(' ')[0];
+  var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+  var parts = [], textParts = [];
+  var table = function (title, note, rows) {
+    return '<h3 style="margin:18px 0 4px;font-size:15px;color:#064E3B">' + title + '</h3><p style="margin:0 0 8px;font-size:13px;color:#4B5563">' + note + '</p>'
+      + '<table style="border-collapse:collapse;width:100%;font-size:14px">' + rows.map(function (r) {
+        return '<tr><td style="padding:7px 10px 7px 0;border-top:1px solid #E6DFCC">' + r[0] + '<div style="font-size:12px;color:#4B5563">' + r[1] + '</div></td>'
+          + '<td style="padding:7px 0;border-top:1px solid #E6DFCC;text-align:right;font-weight:700;white-space:nowrap">' + r[2] + '</td></tr>';
+      }).join('') + '</table>';
+  };
+  if (box.pay.length) {
+    parts.push(table(plural(box.pay.length, 'payment', 'payments') + ' to confirm', 'Check each one against the Zanaco account, then confirm it on the <b>Treasurer</b> tab.',
+      box.pay.map(function (i) { return [esc(who(i.mid)), esc((kindLbl[i.kind] || 'Payment') + (i.month ? ' for ' + mName(i.month) : '') + ' · sent ' + dName(i.date)), K(i.total)]; })));
+    textParts.push('Payments to confirm (Treasurer tab):\n' + box.pay.map(function (i) { return '- ' + who(i.mid) + ': ' + K(i.total) + ', ' + (kindLbl[i.kind] || 'Payment') + (i.month ? ' for ' + mName(i.month) : ''); }).join('\n'));
+  }
+  if (box.approve.length) {
+    parts.push(table(plural(box.approve.length, 'loan request', 'loan requests') + ' to approve', 'Review them on the <b>Approvals</b> tab. You can\'t approve your own loan.',
+      box.approve.map(function (l) { return [esc(who(l.mid)), esc((l.purpose ? l.purpose + ' · ' : '') + 'requested ' + dName(l.date)), K(l.amount)]; })));
+    textParts.push('Loan requests to approve (Approvals tab):\n' + box.approve.map(function (l) { return '- ' + who(l.mid) + ': ' + K(l.amount) + (l.purpose ? ' for ' + l.purpose : ''); }).join('\n'));
+  }
+  if (box.payout.length) {
+    parts.push(table(plural(box.payout.length, 'approved loan', 'approved loans') + ' to pay out', 'Pay from the Zanaco account, then record the payout on the <b>Treasurer</b> tab.',
+      box.payout.map(function (l) { return [esc(who(l.mid)), esc('Approved by ' + ((l.approvals || []).map(who).join(', ') || 'the committee')), K(l.amount)]; })));
+    textParts.push('Approved loans to pay out (Treasurer tab):\n' + box.payout.map(function (l) { return '- ' + who(l.mid) + ': ' + K(l.amount); }).join('\n'));
+  }
+  var bits = [];
+  if (box.pay.length) bits.push(plural(box.pay.length, 'payment', 'payments') + ' to confirm');
+  if (box.approve.length) bits.push(plural(box.approve.length, 'loan', 'loans') + ' to approve');
+  if (box.payout.length) bits.push(plural(box.payout.length, 'loan', 'loans') + ' to pay out');
+  var h = '<div style="background:#F8F5EB;padding:24px 12px;font-family:Manrope,Segoe UI,Arial,sans-serif;color:#1F2937">'
+    + '<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #E6DFCC">'
+    + '<div style="background:#064E3B;color:#F8F5EB;padding:20px 24px"><div style="font-size:20px;font-weight:800">Wealth Builders Circle</div><div style="color:#D4AF37;font-size:13px;font-weight:600">Waiting for you</div></div>'
+    + '<div style="padding:8px 24px 22px"><p style="margin:14px 0 0;font-size:16px">Hello ' + esc(first) + ',</p>'
+    + parts.join('')
+    + '<p style="margin:20px 0 0"><a href="' + CONFIG.APP_URL + '" style="background:#064E3B;color:#F8F5EB;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:8px;display:inline-block">Open the app</a></p>'
+    + '<p style="font-size:12px;color:#4B5563;margin:16px 0 0">You get this email because of your role in the group. Another officer may already have dealt with some of these: the app always shows what is still waiting.</p>'
+    + '</div></div></div>';
+  var text = 'Hello ' + first + ',\n\n' + textParts.join('\n\n') + '\n\nOpen the app: ' + CONFIG.APP_URL + '\n';
+  return { subject: 'WBC: ' + bits.join(', '), html: h, text: text };
 }
 
 /** C. Every 10 minutes: invite each active member who hasn't been invited yet, or whom an admin asked to invite again.
