@@ -749,10 +749,15 @@ async function bootUser(u){
  fbUser=u;
  if(u&&u.isAnonymous){try{await firebase.auth().signOut()}catch(e){}return}
  if(!u){authView=authView==='create'||(inviteEmail&&!authView)?'create':'signin';return render()}
- if(!u.emailVerified){authView='verify';return render()}
  authView='loading';render();
  const email=(u.email||'').toLowerCase();
  try{
+  /* The account saved on the phone can still say "not confirmed" after the member confirmed in another app or tab.
+     Ask Firebase for the current account before sending them to the confirm screen. */
+  if(!u.emailVerified){
+   try{await u.reload()}catch(x){if(x&&x.code==='auth/network-request-failed')throw Object.assign(new Error('offline'),{code:'unavailable'});throw x}
+   if(fbUser!==u)return;
+   if(!u.emailVerified){authView='verify';return render()}}
   /* The security rules read "email confirmed" from the sign-in token, not from the account. A member who confirmed
      their email in another app or tab can come back with an account that says confirmed but a token, saved on the
      phone up to an hour earlier, that still says not confirmed, and every read is refused. Get a fresh token first. */
