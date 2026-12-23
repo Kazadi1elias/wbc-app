@@ -89,7 +89,7 @@ service cloud.firestore {
       // Admins edit other members. Every member (admins too) can keep their own phone and next of kin up to date,
       // and nothing else on their own record: never their name, email, roles or invitation fields.
       allow update: if (isAdmin() && updateNotDue() && id != myMid())
-        || (isMember() && id == myMid() && changed().hasOnly(['phone', 'kinName', 'kinRel', 'kinPhone']) && okContact());
+        || (isMember() && updateNotDue() && id == myMid() && changed().hasOnly(['phone', 'kinName', 'kinRel', 'kinPhone']) && okContact());
       allow delete: if false;
     }
 

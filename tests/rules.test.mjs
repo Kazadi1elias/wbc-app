@@ -152,6 +152,7 @@ await t('while an update is due: no intentions',bob.doc('intentions/p2').set({mi
 await t('while an update is due: no ledger entries',tre.doc('txns/p3').set(entry({type:'SAV',mid:'m2',amt:250})),false);
 await t('while an update is due: no approvals',cha.doc('loans/l5').update({approvals:['m5'],status:'pending'}),false);
 await t('while an update is due: no new members',kz.doc('members/m8').set({name:'New',email:'n@x.com',roles:['member']}),false);
+await t('while an update is due: no next-of-kin edits',bob.doc('members/m2').update({kinName:'Paused'}),false);
 await t('while an update is due: members can still read',bob.collection('txns').get(),true);
 await setState({writableUntil:new Date(Date.now()+86400e3)});    // as after the morning update ran
 await t('after the update: changes open again',bob.doc('loans/p1').set({mid:'m2',amount:50,status:'pending',approvals:[],date:TODAY}),true);

@@ -997,7 +997,9 @@ const A={
   const f={phone:t('me-ph'),kinName:t('me-kn'),kinRel:t('me-kr'),kinPhone:t('me-kp')};
   if(!f.kinName)return toast('Enter your next of kin\'s name',1);if(!f.kinPhone)return toast('Enter your next of kin\'s phone number',1);
   const bad=[['phone',30],['kinName',80],['kinRel',40],['kinPhone',30]].find(([k,n])=>f[k].length>n);if(bad)return toast('That entry is too long',1);
-  if([f.phone,f.kinPhone].some(x=>x&&!/^[+0-9 ()-]{6,30}$/.test(x)))return toast('Check the phone numbers: digits, spaces and + only',1);
+  /* A phone number: an optional + at the start, then digits and spaces only, with at least 6 digits. */
+  const okPhone=x=>/^\+?[0-9][0-9 ]*$/.test(x)&&x.replace(/\D/g,'').length>=6;
+  if([f.phone,f.kinPhone].some(x=>x&&!okPhone(x)))return toast('Check the phone numbers: digits and spaces only, with + allowed at the start',1);
   const sb=b&&b.querySelector&&b.querySelector('[type=submit]');if(PROD()){if(sb)sb.disabled=true;try{await db.collection('members').doc(me.id).update(f);Object.assign(me,f)}catch(x){if(sb)sb.disabled=false;return toast(saveErr(x),1)}}else upd('members',me,f);
   editMe=false;toast('Your details are saved');render()},
  pwreset:async()=>{const e=(me&&me.email)||(fbUser&&fbUser.email);try{await firebase.auth().sendPasswordResetEmail(e);toast('A link to change your password was sent to '+e)}catch(x){toast(authErr(x),1)}},
