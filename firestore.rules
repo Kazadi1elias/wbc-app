@@ -143,8 +143,11 @@ service cloud.firestore {
     // never for themselves, and only these types. Defaults, penalties, interest shares and anything paid from a
     // 20% share ('src') come only from the server script. Loan entries must match their loan.
     function loanOf(t) { return get(/databases/$(database)/documents/loans/$(t.ref)).data; }
-    function okEntry(t) {
-      return t.type in ['REG', 'SAV', 'SOC', 'XSAV', 'PENP', 'SOCX']
+    function okEntry(t, id) {
+      return t.type in ['SAV', 'SOC', 'XSAV', 'PENP', 'SOCX']
+        // the once-off K250 registration fee: one entry per member, always at txns/reg_<member id>, so a second one
+        // would be an update of that entry, and entries are never updated
+        || (t.type == 'REG' && id == 'reg_' + t.mid && t.amt == 250)
         || (t.type in ['INTP', 'PRIN'] && loanOf(t).mid == t.mid && loanOf(t).status == 'active')
         // paying out an approved loan
         || (t.type == 'DISB' && loanOf(t).mid == t.mid && loanOf(t).status == 'approved' && t.amt == loanOf(t).amount)
@@ -161,7 +164,7 @@ service cloud.firestore {
         && isToday(request.resource.data.date)
         && request.resource.data.amt is number && request.resource.data.amt > 0
         && !('src' in request.resource.data)
-        && okEntry(request.resource.data);
+        && okEntry(request.resource.data, id);
       allow update, delete: if false;
     }
   }

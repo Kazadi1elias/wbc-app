@@ -91,6 +91,13 @@ await t("treasurer cannot write entries 'paid from 20% share'",tre.doc('txns/j4'
 
 // ---- ledger entries: treasurer/admin only, signed, today, never for themselves ----
 await t('treasurer records a member savings payment',tre.doc('txns/x2').set(entry({type:'SAV',mid:'m2',amt:250,month:WIN})),true);
+await t('registration fee must be K250',tre.doc('txns/reg_m2').set(entry({type:'REG',mid:'m2',amt:1})),false);
+await t('registration fee must use the member\'s fee entry (reg_<id>)',tre.doc('txns/x2r').set(entry({type:'REG',mid:'m2',amt:250})),false);
+await t('registration fee entry must match its member',tre.doc('txns/reg_m4').set(entry({type:'REG',mid:'m2',amt:250})),false);
+await t('treasurer records a late registration fee',tre.doc('txns/reg_m2').set(entry({type:'REG',mid:'m2',amt:250,note:'Registration fee recorded by treasurer'})),true);
+await t('a second registration fee for the same member is refused',tre.doc('txns/reg_m2').set(entry({type:'REG',mid:'m2',amt:250})),false);
+await t('treasurer cannot record their own registration fee',tre.doc('txns/reg_m3').set(entry({type:'REG',mid:'m3',amt:250})),false);
+{const b=kz.batch();b.set(kz.doc('members/m9'),{name:'Nine',email:'nine@x.com',roles:['member']});b.set(kz.doc('access/nine@x.com'),{mid:'m9',roles:['member'],active:true});b.set(kz.doc('txns/reg_m9'),{type:'REG',mid:'m9',amt:250,date:TODAY,by:'m1'});await t('admin adds a member with the fee in one batch',b.commit(),true)}
 await t('treasurer cannot back-date an entry',tre.doc('txns/x2b').set(entry({type:'SAV',mid:'m2',amt:250,date:YESTERDAY})),false);
 await t('treasurer cannot write an unsigned entry',tre.doc('txns/x2c').set({type:'SAV',mid:'m2',amt:250,date:TODAY}),false);
 await t('treasurer cannot sign an entry as someone else',tre.doc('txns/x2d').set(entry({type:'SAV',mid:'m2',amt:250,by:'m1'})),false);
