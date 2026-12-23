@@ -55,23 +55,31 @@ function installDailyTrigger() {
  *  saved under random ids; the rules now allow a member's fee only at txns/reg_<member id>, so a second one is refused.
  *  This moves each older fee there, so the rules protect every member. Each move is one commit that creates the new
  *  entry (only if none is there yet) and deletes the old one (only if unchanged), so nothing is lost or doubled.
- *  A member with more than one fee is only listed in the log, for the treasurer to sort out by hand. Safe to run again. */
+ *  Only a sound fee is moved: exactly K250, for a member who exists. Anything else (a member with more than one fee,
+ *  another amount, an unknown member) is listed in the log and left alone, for the treasurer to sort out. Safe to run again. */
 function migrateRegFees() {
   var byMid = {};
   list('txns').forEach(function (t) { if (t.type === 'REG') (byMid[t.mid] = byMid[t.mid] || []).push(t); });
-  var moved = 0, already = 0, skipped = 0, doubles = [];
+  var members = {}; list('members').forEach(function (m) { members[m.id] = m; });
+  var show = function (r) { return r.id + ' (' + (typeof r.amt === 'number' ? K(r.amt) : 'amount ' + JSON.stringify(r.amt)) + ', ' + r.date + ')'; };
+  var moved = 0, already = 0, skipped = 0, doubles = [], review = [];
   Object.keys(byMid).forEach(function (mid) {
     var regs = byMid[mid], target = 'reg_' + mid;
-    if (regs.length > 1) { doubles.push(mid + ': ' + regs.map(function (r) { return r.id + ' (' + K(r.amt) + ', ' + r.date + ')'; }).join(', ')); return; }
+    if (regs.length > 1) { doubles.push(mid + ': ' + regs.map(show).join(', ')); return; }
     var t = regs[0];
     if (t.id === target) { already++; return; }
+    var why = !/^[A-Za-z0-9_-]{1,100}$/.test(mid) ? 'member id is not valid'
+      : !members[mid] ? 'no such member'
+      : t.amt !== 250 ? 'amount is not K250' : '';
+    if (why) { review.push(mid + ': ' + show(t) + ', ' + why); return; }
     var data = {}; Object.keys(t).forEach(function (k) { if (k !== 'id') data[k] = t[k]; });
     data.movedFrom = t.id;
     if (tryCommit([{ kind: 'create', path: 'txns/' + target, data: data }, { kind: 'delete', path: 'txns/' + t.id, updateTime: t.__updateTime }])) moved++; else skipped++;
   });
   Logger.log('Registration fees: ' + moved + ' moved, ' + already + ' already in place' + (skipped ? ', ' + skipped + ' changed meanwhile (run again)' : '') + '.');
   if (doubles.length) Logger.log('More than one registration fee (left alone, check with the treasurer):\n' + doubles.join('\n'));
-  return { moved: moved, already: already, skipped: skipped, doubles: doubles };
+  if (review.length) Logger.log('Not moved, check with the treasurer:\n' + review.join('\n'));
+  return { moved: moved, already: already, skipped: skipped, doubles: doubles, review: review };
 }
 
 /** The 10-minute job: invitations (C), then officer alerts (D). A failure in one doesn't stop the other. */
@@ -369,7 +377,12 @@ function request(method, url, body) {
   if (body) opt.payload = JSON.stringify(body);
   var r = UrlFetchApp.fetch(url, opt), code = r.getResponseCode();
   if (code === 404 && method === 'get') return null;
-  if (code !== 200) throw new Error('Firestore said ' + code + ' for ' + url.replace(base(), '') + ': ' + r.getContentText().slice(0, 400));
+  if (code !== 200) {
+    var text = r.getContentText(), err = new Error('Firestore said ' + code + ' for ' + url.replace(base(), '') + ': ' + text.slice(0, 400));
+    err.httpCode = code;
+    try { err.status = (JSON.parse(text).error || {}).status || ''; } catch (x) { err.status = ''; }
+    throw err;
+  }
   return JSON.parse(r.getContentText());
 }
 function list(coll) {
@@ -408,7 +421,12 @@ function commit(ws, stateUpdateTime) {
 /** Like commit, but returns false (instead of throwing) if a record changed since it was read. */
 function tryCommit(ws) {
   try { commit(ws); return true; }
-  catch (e) { if (/FAILED_PRECONDITION|ABORTED|\b400\b|\b409\b/.test(String(e.message))) { Logger.log('Skipped (record changed meanwhile): ' + ws[0].path); return false; } throw e; }
+  catch (e) {
+    // Only "the record changed or appeared meanwhile" is skipped for a later run. Anything else (a malformed write,
+    // no permission, quota) is a real error and stops the run, so it shows in Executions.
+    if (['FAILED_PRECONDITION', 'ABORTED', 'ALREADY_EXISTS'].indexOf(e.status) >= 0) { Logger.log('Skipped (record changed meanwhile): ' + ws[0].path); return false; }
+    throw e;
+  }
 }
 
 // The app's write helpers record into this list instead of writing straight away.
