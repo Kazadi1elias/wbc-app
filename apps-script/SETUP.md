@@ -62,3 +62,7 @@ The emails come from this account, and the script needs **write** access to the 
 ## Keeping it in step with the app
 
 The app code in `Code.gs`, between the `>>> COPIED FROM index.html` markers, is copied exactly, so the server computes exactly what the app would. If the app's ledger, write, monthly-job or export code changes, run `node tests/check-script-sync.mjs` from the repository folder. It names any block that no longer matches. Copy that block across, then paste the updated `Code.gs` into Apps Script.
+
+## One-off: move older registration fees (after PR #14)
+
+Registration fees recorded before PR #14 were saved under random names, so the rules can't stop a second fee for those members. After pasting this version, choose **migrateRegFees** and click **Run** once. It moves each older fee to the member's own fee entry (`txns/reg_<member id>`) and keeps every detail. The log shows how many it moved. If a member already has two fees, they're listed in the log and left alone, for the treasurer to sort out. It's safe to run again.

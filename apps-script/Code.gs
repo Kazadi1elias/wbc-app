@@ -51,6 +51,29 @@ function installDailyTrigger() {
   Logger.log('Installed: daily run at 07:00-08:00 ' + CONFIG.TIME_ZONE + ', and invitations and officer alerts every 10 minutes.');
 }
 
+/** Run once by hand after merging the registration-fee change (PR #14). Registration fees recorded before it were
+ *  saved under random ids; the rules now allow a member's fee only at txns/reg_<member id>, so a second one is refused.
+ *  This moves each older fee there, so the rules protect every member. Each move is one commit that creates the new
+ *  entry (only if none is there yet) and deletes the old one (only if unchanged), so nothing is lost or doubled.
+ *  A member with more than one fee is only listed in the log, for the treasurer to sort out by hand. Safe to run again. */
+function migrateRegFees() {
+  var byMid = {};
+  list('txns').forEach(function (t) { if (t.type === 'REG') (byMid[t.mid] = byMid[t.mid] || []).push(t); });
+  var moved = 0, already = 0, skipped = 0, doubles = [];
+  Object.keys(byMid).forEach(function (mid) {
+    var regs = byMid[mid], target = 'reg_' + mid;
+    if (regs.length > 1) { doubles.push(mid + ': ' + regs.map(function (r) { return r.id + ' (' + K(r.amt) + ', ' + r.date + ')'; }).join(', ')); return; }
+    var t = regs[0];
+    if (t.id === target) { already++; return; }
+    var data = {}; Object.keys(t).forEach(function (k) { if (k !== 'id') data[k] = t[k]; });
+    data.movedFrom = t.id;
+    if (tryCommit([{ kind: 'create', path: 'txns/' + target, data: data }, { kind: 'delete', path: 'txns/' + t.id, updateTime: t.__updateTime }])) moved++; else skipped++;
+  });
+  Logger.log('Registration fees: ' + moved + ' moved, ' + already + ' already in place' + (skipped ? ', ' + skipped + ' changed meanwhile (run again)' : '') + '.');
+  if (doubles.length) Logger.log('More than one registration fee (left alone, check with the treasurer):\n' + doubles.join('\n'));
+  return { moved: moved, already: already, skipped: skipped, doubles: doubles };
+}
+
 /** The 10-minute job: invitations (C), then officer alerts (D). A failure in one doesn't stop the other. */
 function everyTenMinutes() {
   var failed = null;
@@ -372,7 +395,9 @@ function loadAll() {
 function commit(ws, stateUpdateTime) {
   if (ws.length > 490) throw new Error('This update has ' + ws.length + ' writes, more than one commit can hold.');
   var out = ws.map(function (w) {
+    if (w.kind === 'delete') return { delete: docName(w.path), currentDocument: w.updateTime ? { updateTime: w.updateTime } : { exists: true } };
     var x = { update: { name: docName(w.path), fields: toFields(w.data) } };
+    if (w.kind === 'create') x.currentDocument = { exists: false };
     if (w.kind === 'update') { x.updateMask = { fieldPaths: Object.keys(w.data) }; x.currentDocument = w.updateTime ? { updateTime: w.updateTime } : { exists: true }; }
     if (w.path === 'meta/state') x.currentDocument = { updateTime: stateUpdateTime };
     return x;
