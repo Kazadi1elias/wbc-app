@@ -82,6 +82,44 @@ function migrateRegFees() {
   return { moved: moved, already: already, skipped: skipped, doubles: doubles, review: review };
 }
 
+/** Run once by hand after merging the one-waiting-intention change (PR #15), right after publishing its rules.
+ *  Intentions sent before it have no lock, so the rules can't yet stop a member sending another while one waits.
+ *  For each member and kind (savings, loan repayment; an older intention with no kind counts as savings):
+ *    - intentions waiting and no lock: create the lock, naming the newest waiting one;
+ *    - a lock naming an intention that is no longer waiting (confirmed, cancelled, gone) or the wrong member or kind:
+ *      point it at the newest waiting one, or remove it when nothing of that kind is waiting.
+ *  Every write is checked at save time: the lock must be exactly as read (or not exist yet), and the intention it
+ *  will name must be exactly as read (so still waiting; its lockedAt is stamped). Anything that changed meanwhile is
+ *  skipped for the next run. Older duplicates stay waiting for a treasurer to cancel or confirm. Safe to run again. */
+function lockWaitingIntentions() {
+  var intents = {}, newest = {};
+  list('intentions').forEach(function (i) {
+    intents[i.id] = i;
+    if (i.status !== 'submitted' || !i.mid) return;
+    var k = i.mid + '_' + (i.kind || 'save');
+    if (!newest[k] || (i.ts || 0) > (newest[k].ts || 0)) newest[k] = i;
+  });
+  var locks = {}; list('intentLocks').forEach(function (l) { locks[l.id] = l; });   // list() id = <member>_<kind>
+  var stamp = Utilities.formatDate(new Date(), CONFIG.TIME_ZONE, 'yyyy-MM-dd HH:mm');
+  var keep = function (i) { return { kind: 'update', path: 'intentions/' + i.id, data: { lockedAt: stamp }, updateTime: i.__updateTime }; };
+  var r = { made: 0, had: 0, repointed: 0, removed: 0, changed: 0 };
+  var keys = {}; Object.keys(newest).concat(Object.keys(locks)).forEach(function (k) { keys[k] = 1; });
+  Object.keys(keys).forEach(function (k) {
+    var l = locks[k], want = newest[k];
+    var named = l && intents[l.dataId];
+    var sound = named && named.status === 'submitted' && named.mid + '_' + (named.kind || 'save') === k;
+    if (l && sound) { r.had++; return; }
+    var ok;
+    if (!l) ok = tryCommit([{ kind: 'create', path: 'intentLocks/' + k, data: { id: want.id, kind: want.kind || 'save' } }, keep(want)]) && ++r.made;
+    else if (want) ok = tryCommit([{ kind: 'update', path: 'intentLocks/' + k, data: { id: want.id, kind: want.kind || 'save' }, updateTime: l.__updateTime }, keep(want)]) && ++r.repointed;
+    else ok = tryCommit([{ kind: 'delete', path: 'intentLocks/' + k, updateTime: l.__updateTime }]) && ++r.removed;
+    if (!ok) r.changed++;
+  });
+  Logger.log('Intention locks: ' + r.made + ' created, ' + r.repointed + ' pointed at the newest waiting one, ' + r.removed + ' removed (nothing waiting), '
+    + r.had + ' already right' + (r.changed ? ', ' + r.changed + ' changed meanwhile (run again)' : '') + '.');
+  return r;
+}
+
 /** The 10-minute job: invitations (C), then officer alerts (D). A failure in one doesn't stop the other. */
 function everyTenMinutes() {
   var failed = null;
@@ -390,7 +428,9 @@ function list(coll) {
   do {
     var j = request('get', base() + '/' + coll + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '')) || {};
     (j.documents || []).forEach(function (d) {
-      var o = fsValue({ mapValue: { fields: d.fields || {} } }); o.id = d.name.split('/').pop();
+      var o = fsValue({ mapValue: { fields: d.fields || {} } });
+      if ('id' in o) Object.defineProperty(o, 'dataId', { value: o.id, enumerable: false });   // a stored "id" field (intentLocks name their intention)
+      o.id = d.name.split('/').pop();
       Object.defineProperty(o, '__updateTime', { value: d.updateTime, enumerable: false });
       out.push(o);
     });
@@ -477,7 +517,7 @@ function W(fn){if(jobMode){fn();return q}pending++;q=q.then(fn).catch(e=>toast(s
 /* Live mode: several writes that belong together (a payout, a confirmed payment) are saved as one batch:
    all of them or none. If the batch is refused, the app reloads the records so nothing unsaved stays on screen. */
 function atomic(fn){if(!PROD()){fn();return}
- const real=db,bt=real.batch(),bref=p=>{const r=real.doc(p);return{set:(d,o)=>{if(o)bt.set(r,d,o);else bt.set(r,d);return Promise.resolve()},update:d=>{bt.update(r,d);return Promise.resolve()}}};
+ const real=db,bt=real.batch(),bref=p=>{const r=real.doc(p);return{set:(d,o)=>{if(o)bt.set(r,d,o);else bt.set(r,d);return Promise.resolve()},update:d=>{bt.update(r,d);return Promise.resolve()},delete:()=>{bt.delete(r);return Promise.resolve()}}};
  db={doc:bref,collection:c=>({doc:id=>bref(c+'/'+id)})};jobMode=true;
  try{fn()}finally{db=real;jobMode=false}
  W(()=>bt.commit().catch(e=>{setTimeout(()=>bootUser(fbUser),1500);throw e}))}
@@ -560,7 +600,7 @@ function exportSheets(){const c=calc(),s=st(),G=c.G,r2=n=>Math.round(((+n||0)+Nu
   'Loan limit (2.5x savings, less owed)':r2(m.limit)}});
  const ledger=txnsSorted().map(t=>({'Date':t.date,'Member':t.mid?nm(t.mid):'Group','Entry':LBL[t.type]||t.type,'Type code':t.type,'For month':t.month||'','Amount':r2(t.amt),'Paid from':t.src==='share'?'20% share':'Cash','Loan ID':t.ref||'','Note':t.note||'','Recorded by':t.by==='system'?'Monthly update':nm(t.by),'Entry ID':t.id}));
  const loans=S.loans.slice().sort((a,b)=>(a.ts||0)-(b.ts||0)).map(l=>{const x=c.L[l.id]||{prin:0,int:0,bal:0};return{'Requested':l.date,'Member':nm(l.mid),'Amount':r2(l.amount),'Purpose':l.purpose||'','Status':stLbl[l.status]||l.status,'Approved by':(l.approvals||[]).map(nm).join(', '),'Declined reason':l.reason||'','Paid out':l.disbursedAt||'','Repaid':l.closedAt||'','Principal outstanding':r2(x.prin),'Interest unpaid':r2(x.int),'Balance':r2(x.bal),'Loan ID':l.id}});
- const intents=S.intents.slice().sort((a,b)=>(a.ts||0)-(b.ts||0)).map(i=>({'Sent':i.date,'Member':nm(i.mid),'Type':kindLbl[i.kind]||'Mixed','For month':i.month||'','Planned':r2(i.total),'Extra savings':r2(i.extra),'Status':i.status==='verified'?'Received':'Waiting for treasurer','Received':i.status==='verified'?r2(i.received):'','Confirmed by':i.verifiedBy?nm(i.verifiedBy):'','Confirmed on':i.verifiedAt||''}));
+ const intents=S.intents.slice().sort((a,b)=>(a.ts||0)-(b.ts||0)).map(i=>({'Sent':i.date,'Member':nm(i.mid),'Type':kindLbl[i.kind]||'Mixed','For month':i.month||'','Planned':r2(i.total),'Extra savings':r2(i.extra),'Status':i.status==='verified'?'Received':i.status==='cancelled'?'Cancelled':'Waiting for treasurer','Received':i.status==='verified'?r2(i.received):'','Confirmed by':i.verifiedBy?nm(i.verifiedBy):'','Confirmed on':i.verifiedAt||''}));
  const months=[...new Set(Object.keys(G.charged).concat(Object.keys(s.closed||{})))].sort().map(k=>({'Month':k,'Interest charged':r2(G.charged[k]),'Interest collected':r2(G.collected[k]),'Collected %':G.charged[k]?Math.round(G.ratio(k)*1000)/10:'','80% pool':r2(G.a80[k]),'20% pool':r2(G.a20[k]),'Members sharing 20%':(G.elig[k]||[]).length,'Defaults':(G.defs[k]||[]).length,'Window closed on':(s.closed||{})[k]||''}));
  const group=[['Records up to',s.date],['Lending pool available',r2(G.pool)],['Cash in the bank',r2(G.cash)],['Social fund',r2(G.soc)],['Total member savings',r2(G.savings)],['Loans outstanding: principal',r2(G.prin)],['Loans outstanding: unpaid interest',r2(G.int)],['Interest charged to date',r2(G.chargedTot)],['Interest collected to date',r2(G.collectedTot)],['Interest shares allocated',r2(G.allocTot)],['Interest shares cash-backed',r2(G.releasedTot)],['Members',S.members.length],['Monthly savings (K)',s.mand],['Monthly social (K)',s.social],['Interest a month',s.rate],['Loan cap (x savings)',s.cap],['Late penalty (K)',s.penalty],['Approvals needed',s.approvals],['Loans due by',s.deadline],['Exported on',todayStr()]].map(([a,b])=>({'Item':a,'Value':b}));
  return[['Members',summary],['Ledger',ledger],['Loans',loans],['Payment intentions',intents],['Monthly interest',months],['Group totals',group]]}

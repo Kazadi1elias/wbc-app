@@ -124,19 +124,62 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // One waiting intention per member per kind (savings, loan repayment). intentLocks/<member>_<kind> names the one
+    // that is waiting; it is created with the intention, and removed when a treasurer confirms or cancels it.
+    function lockPath(mid, kind) { return /databases/$(database)/documents/intentLocks/$(mid + '_' + kind); }
+    // Older intentions sent before kinds existed count as savings.
+    function kindOf(i) { return 'kind' in i ? i.kind : 'save'; }
+    function lockCleared(i, id) {
+      return !(existsAfter(lockPath(i.mid, kindOf(i))) && getAfter(lockPath(i.mid, kindOf(i))).data.id == id);
+    }
+    function okIntentAmounts(d) {
+      return d.total is number && d.total > 0 && d.total <= 1000000
+        && (!('extra' in d) || (d.extra is number && d.extra >= 0)) && (!('loan' in d) || (d.loan is number && d.loan >= 0));
+    }
+
     match /intentions/{id} {
       allow read: if isMember();
       allow create: if isMember() && updateNotDue()
         && request.resource.data.mid == myMid()
+        && request.resource.data.kind in ['save', 'loan']
         && request.resource.data.status == 'submitted'
-        && isToday(request.resource.data.date);
-      // A treasurer or admin confirms money received, never for their own payment.
-      allow update: if isPayer() && updateNotDue() && notMine()
-        && resource.data.status == 'submitted' && request.resource.data.status == 'verified'
-        && request.resource.data.verifiedBy == myMid()
-        && changed().hasOnly(['status', 'received', 'verifiedBy', 'verifiedAt'])
-        && isToday(request.resource.data.verifiedAt);
+        && isToday(request.resource.data.date)
+        && okIntentAmounts(request.resource.data)
+        // nothing of this kind waiting, and this one takes the lock in the same batch
+        && !exists(lockPath(myMid(), request.resource.data.kind))
+        && getAfter(lockPath(myMid(), request.resource.data.kind)).data.id == id;
+      allow update: if updateNotDue() && resource.data.status == 'submitted' && (
+        // the member changes the amounts of their own waiting intention
+        (isMember() && resource.data.mid == myMid() && request.resource.data.status == 'submitted'
+          && changed().hasOnly(['extra', 'loan', 'total', 'editedAt'])
+          && isToday(request.resource.data.editedAt) && okIntentAmounts(request.resource.data))
+        // a treasurer or admin confirms money received, never for their own payment, and frees the lock
+        || (isPayer() && notMine() && request.resource.data.status == 'verified'
+          && request.resource.data.verifiedBy == myMid()
+          && changed().hasOnly(['status', 'received', 'verifiedBy', 'verifiedAt'])
+          && isToday(request.resource.data.verifiedAt) && lockCleared(resource.data, id))
+        // a treasurer or admin cancels a waiting intention (a duplicate, a mistake) and frees the lock
+        || (isPayer() && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledBy == myMid()
+          && changed().hasOnly(['status', 'cancelledBy', 'cancelledAt'])
+          && isToday(request.resource.data.cancelledAt) && lockCleared(resource.data, id)));
       allow delete: if false;
+    }
+
+    match /intentLocks/{lid} {
+      allow read: if isMember();
+      // taken by the member together with the new intention it names
+      allow create: if isMember() && updateNotDue()
+        && lid == myMid() + '_' + request.resource.data.kind
+        && request.resource.data.keys().hasOnly(['id', 'kind'])
+        && request.resource.data.id is string
+        && !exists(/databases/$(database)/documents/intentions/$(request.resource.data.id))
+        && getAfter(/databases/$(database)/documents/intentions/$(request.resource.data.id)).data.mid == myMid()
+        && getAfter(/databases/$(database)/documents/intentions/$(request.resource.data.id)).data.kind == request.resource.data.kind;
+      // freed by a treasurer or admin in the same batch that confirms or cancels that intention
+      allow delete: if isPayer()
+        && getAfter(/databases/$(database)/documents/intentions/$(resource.data.id)).data.status in ['verified', 'cancelled'];
+      allow update: if false;
     }
 
     // Ledger entries from the app record money: only a treasurer or admin writes them, signed ('by') and dated today,
