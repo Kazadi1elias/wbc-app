@@ -62,8 +62,24 @@ await t('member cannot request a loan that is already approved by someone',bob.d
 await t('member cannot request loan for someone else',bob.doc('loans/l2').set({mid:'m3',amount:500,status:'pending',approvals:[],date:TODAY}),false);
 await t('member cannot create an approved loan',bob.doc('loans/l3').set({mid:'m2',amount:500,status:'approved',approvals:[],date:TODAY}),false);
 await t('member cannot approve a loan',bob.doc('loans/l1').update({approvals:['m2'],status:'pending'}),false);
-await t('member sends own intention (dated today)',bob.doc('intentions/i1').set({mid:'m2',total:300,status:'submitted',date:TODAY}),true);
-await t('member cannot back-date an intention',bob.doc('intentions/i1x').set({mid:'m2',total:300,status:'submitted',date:YESTERDAY}),false);
+// an intention is sent together with its lock (one waiting intention per member per kind)
+const sendI=(db,id,d,lockAs)=>{const b=db.batch();b.set(db.doc('intentions/'+id),{kind:'save',status:'submitted',date:TODAY,...d});if(lockAs!==null)b.set(db.doc('intentLocks/'+(lockAs||(d.mid+'_'+(d.kind||'save')))),{id,kind:d.kind||'save'});return b.commit()};
+await t('member sends own intention with its lock',sendI(bob,'i1',{mid:'m2',total:300}),true);
+await t('member cannot send a second savings intention while one is waiting',sendI(bob,'i1b',{mid:'m2',total:300}),false);
+await t('...nor without taking the lock',bob.doc('intentions/i1c').set({mid:'m2',kind:'save',total:300,status:'submitted',date:TODAY}),false);
+await t('member can have a loan repayment waiting alongside savings',sendI(bob,'i1r',{mid:'m2',kind:'loan',total:100,loan:100}),true);
+await t('member cannot take another member\'s lock',sendI(bob,'i1d',{mid:'m2',kind:'save',total:300},'m3_save'),false);
+await t('lock must name a new intention of the same kind',bob.doc('intentLocks/m2_loanx').set({id:'i1',kind:'loanx'}),false);
+await t('member cannot move their lock',bob.doc('intentLocks/m2_save').update({id:'other'}),false);
+await t('member cannot free their own lock',bob.doc('intentLocks/m2_save').delete(),false);
+await t('member cannot back-date an intention',sendI(cha,'i1x',{mid:'m5',total:300,date:YESTERDAY}),false);
+await t('intention needs a kind',cha.doc('intentions/i1y').set({mid:'m5',total:300,status:'submitted',date:TODAY}),false);
+await t('intention amount must be a positive number',sendI(cha,'i1z',{mid:'m5',total:0}),false);
+await t('member edits the amount of their waiting intention',bob.doc('intentions/i1').update({extra:100,total:400,editedAt:TODAY}),true);
+await t('member cannot mark their own intention received',bob.doc('intentions/i1').update({status:'verified',received:400,verifiedBy:'m2',verifiedAt:TODAY}),false);
+await t('member cannot change the month or kind when editing',bob.doc('intentions/i1').update({kind:'loan',editedAt:TODAY}),false);
+await t('member cannot back-date an edit',bob.doc('intentions/i1').update({total:450,editedAt:YESTERDAY}),false);
+await t('member cannot cancel their own intention',bob.doc('intentions/i1').update({status:'cancelled',cancelledBy:'m2',cancelledAt:TODAY}),false);
 await t('member cannot write ledger',bob.doc('txns/x1').set({type:'XSAV',mid:'m2',amt:9999,by:'m2',date:TODAY}),false);
 await t('member cannot change settings',bob.doc('meta/state').update({rate:0}),false);
 await t('member cannot give self admin',bob.doc('access/bob@x.com').update({roles:['member','admin']}),false);
@@ -107,11 +123,21 @@ await t('chair (not a treasurer) cannot write ledger entries',cha.doc('txns/x4')
 await t('admin records a social fund expense',kz.doc('txns/x5').set({type:'SOCX',amt:120,by:'m1',date:TODAY,note:'Funeral'}),true);
 
 // ---- intentions ----
-await t('treasurer confirms a member payment',tre.doc('intentions/i1').update({status:'verified',received:300,verifiedBy:'m3',verifiedAt:TODAY}),true);
-await tre.doc('intentions/i2').set({mid:'m3',total:300,status:'submitted',date:TODAY});
+await t('treasurer cannot confirm without freeing the lock',tre.doc('intentions/i1').update({status:'verified',received:400,verifiedBy:'m3',verifiedAt:TODAY}),false);
+await t('treasurer cannot free a lock without confirming or cancelling',tre.doc('intentLocks/m2_save').delete(),false);
+{const b=tre.batch();b.update(tre.doc('intentions/i1'),{status:'verified',received:400,verifiedBy:'m3',verifiedAt:TODAY});b.delete(tre.doc('intentLocks/m2_save'));await t('treasurer confirms a member payment and frees the lock',b.commit(),true)}
+await t('member cannot edit a confirmed intention',bob.doc('intentions/i1').update({total:1,editedAt:TODAY}),false);
+await t('after confirming, the member can send the next savings intention',sendI(bob,'i1e',{mid:'m2',total:250}),true);
+{const b=tre.batch();b.update(tre.doc('intentions/i1e'),{status:'cancelled',cancelledBy:'m3',cancelledAt:TODAY});b.delete(tre.doc('intentLocks/m2_save'));await t('treasurer cancels a waiting intention and frees the lock',b.commit(),true)}
+await t('cannot confirm a cancelled intention',kz.doc('intentions/i1e').update({status:'verified',received:250,verifiedBy:'m1',verifiedAt:TODAY}),false);
+await t('chair (not a treasurer) cannot cancel',cha.doc('intentions/i1r').update({status:'cancelled',cancelledBy:'m5',cancelledAt:TODAY}),false);
+// an older duplicate with no lock (sent before this change) can be cancelled on its own
+await env.withSecurityRulesDisabled(async c=>{await c.firestore().doc('intentions/old1').set({mid:'m2',kind:'loan',total:100,status:'submitted',date:TODAY})});
+await t('treasurer cancels an older duplicate (the lock names the newer one)',tre.doc('intentions/old1').update({status:'cancelled',cancelledBy:'m3',cancelledAt:TODAY}),true);
+await sendI(tre,'i2',{mid:'m3',total:300});
 await t('treasurer cannot confirm own payment',tre.doc('intentions/i2').update({status:'verified',received:300,verifiedBy:'m3',verifiedAt:TODAY}),false);
 await t('admin cannot back-date a confirmation',kz.doc('intentions/i2').update({status:'verified',received:300,verifiedBy:'m1',verifiedAt:YESTERDAY}),false);
-await t('admin confirms the treasurer payment',kz.doc('intentions/i2').update({status:'verified',received:300,verifiedBy:'m1',verifiedAt:TODAY}),true);
+{const b=kz.batch();b.update(kz.doc('intentions/i2'),{status:'verified',received:300,verifiedBy:'m1',verifiedAt:TODAY});b.delete(kz.doc('intentLocks/m3_save'));await t('admin confirms the treasurer payment',b.commit(),true)}
 
 // ---- loans: steps, ownership, dates ----
 await tre.doc('loans/lt').set({mid:'m3',amount:300,status:'pending',approvals:[],date:TODAY});
@@ -155,7 +181,8 @@ await t("promoted member approves someone else's loan",bob.doc('loans/l6').updat
 // ---- the pause while a monthly update is due (review: stale snapshot) ----
 await setState({writableUntil:new Date(Date.now()-60e3)});       // as on a job day before the morning update
 await t('while an update is due: no loan requests',bob.doc('loans/p1').set({mid:'m2',amount:50,status:'pending',approvals:[],date:TODAY}),false);
-await t('while an update is due: no intentions',bob.doc('intentions/p2').set({mid:'m2',total:300,status:'submitted',date:TODAY}),false);
+await t('while an update is due: no intentions',sendI(cha,'p2',{mid:'m5',total:300}),false);
+await t('while an update is due: no intention edits',bob.doc('intentions/i1r').update({loan:50,total:50,editedAt:TODAY}),false);
 await t('while an update is due: no ledger entries',tre.doc('txns/p3').set(entry({type:'SAV',mid:'m2',amt:250})),false);
 await t('while an update is due: no approvals',cha.doc('loans/l5').update({approvals:['m5'],status:'pending'}),false);
 await t('while an update is due: no new members',kz.doc('members/m8').set({name:'New',email:'n@x.com',roles:['member']}),false);
