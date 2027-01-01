@@ -82,6 +82,30 @@ function migrateRegFees() {
   return { moved: moved, already: already, skipped: skipped, doubles: doubles, review: review };
 }
 
+/** Run once by hand after merging the one-waiting-intention change (PR #15), right after publishing its rules.
+ *  Intentions sent before it have no lock, so the rules can't yet stop a member sending another while one waits.
+ *  For each member and kind (savings, loan repayment; an older intention with no kind counts as savings) that has
+ *  intentions waiting but no lock, this creates the lock, naming the newest waiting one. Each lock is created only if
+ *  none exists. Older duplicates stay waiting for a treasurer to cancel or confirm. Safe to run again. */
+function lockWaitingIntentions() {
+  // list() gives each document its own id: here <member>_<kind>
+  var locks = {}; list('intentLocks').forEach(function (l) { locks[l.id] = l; });
+  var newest = {};
+  list('intentions').forEach(function (i) {
+    if (i.status !== 'submitted' || !i.mid) return;
+    var k = i.mid + '_' + (i.kind || 'save');
+    if (!newest[k] || (i.ts || 0) > (newest[k].ts || 0)) newest[k] = i;
+  });
+  var made = 0, had = 0, changed = 0;
+  Object.keys(newest).forEach(function (k) {
+    if (locks[k]) { had++; return; }
+    var i = newest[k];
+    if (tryCommit([{ kind: 'create', path: 'intentLocks/' + k, data: { id: i.id, kind: i.kind || 'save' } }])) made++; else changed++;
+  });
+  Logger.log('Intention locks: ' + made + ' created, ' + had + ' already in place' + (changed ? ', ' + changed + ' appeared meanwhile' : '') + '.');
+  return { made: made, had: had, changed: changed };
+}
+
 /** The 10-minute job: invitations (C), then officer alerts (D). A failure in one doesn't stop the other. */
 function everyTenMinutes() {
   var failed = null;

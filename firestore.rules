@@ -127,8 +127,10 @@ service cloud.firestore {
     // One waiting intention per member per kind (savings, loan repayment). intentLocks/<member>_<kind> names the one
     // that is waiting; it is created with the intention, and removed when a treasurer confirms or cancels it.
     function lockPath(mid, kind) { return /databases/$(database)/documents/intentLocks/$(mid + '_' + kind); }
+    // Older intentions sent before kinds existed count as savings.
+    function kindOf(i) { return 'kind' in i ? i.kind : 'save'; }
     function lockCleared(i, id) {
-      return !(('kind' in i) && existsAfter(lockPath(i.mid, i.kind)) && getAfter(lockPath(i.mid, i.kind)).data.id == id);
+      return !(existsAfter(lockPath(i.mid, kindOf(i))) && getAfter(lockPath(i.mid, kindOf(i))).data.id == id);
     }
     function okIntentAmounts(d) {
       return d.total is number && d.total > 0 && d.total <= 1000000

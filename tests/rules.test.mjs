@@ -134,6 +134,11 @@ await t('chair (not a treasurer) cannot cancel',cha.doc('intentions/i1r').update
 // an older duplicate with no lock (sent before this change) can be cancelled on its own
 await env.withSecurityRulesDisabled(async c=>{await c.firestore().doc('intentions/old1').set({mid:'m2',kind:'loan',total:100,status:'submitted',date:TODAY})});
 await t('treasurer cancels an older duplicate (the lock names the newer one)',tre.doc('intentions/old1').update({status:'cancelled',cancelledBy:'m3',cancelledAt:TODAY}),true);
+// an older intention with no kind counts as savings: once its lock is set (lockWaitingIntentions), it blocks and must free it
+await env.withSecurityRulesDisabled(async c=>{const f=c.firestore();await f.doc('intentions/old2').set({mid:'m5',total:300,loan:0,status:'submitted',date:TODAY});await f.doc('intentLocks/m5_save').set({id:'old2',kind:'save'})});
+await t('older kind-less intention with a lock blocks a new savings one',sendI(cha,'i9',{mid:'m5',total:300}),false);
+await t('confirming the kind-less one must free its lock',kz.doc('intentions/old2').update({status:'verified',received:300,verifiedBy:'m1',verifiedAt:TODAY}),false);
+{const b=kz.batch();b.update(kz.doc('intentions/old2'),{status:'verified',received:300,verifiedBy:'m1',verifiedAt:TODAY});b.delete(kz.doc('intentLocks/m5_save'));await t('confirming the kind-less one and freeing its lock',b.commit(),true)}
 await sendI(tre,'i2',{mid:'m3',total:300});
 await t('treasurer cannot confirm own payment',tre.doc('intentions/i2').update({status:'verified',received:300,verifiedBy:'m3',verifiedAt:TODAY}),false);
 await t('admin cannot back-date a confirmation',kz.doc('intentions/i2').update({status:'verified',received:300,verifiedBy:'m1',verifiedAt:YESTERDAY}),false);
