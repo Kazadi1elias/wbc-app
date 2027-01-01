@@ -84,26 +84,40 @@ function migrateRegFees() {
 
 /** Run once by hand after merging the one-waiting-intention change (PR #15), right after publishing its rules.
  *  Intentions sent before it have no lock, so the rules can't yet stop a member sending another while one waits.
- *  For each member and kind (savings, loan repayment; an older intention with no kind counts as savings) that has
- *  intentions waiting but no lock, this creates the lock, naming the newest waiting one. Each lock is created only if
- *  none exists. Older duplicates stay waiting for a treasurer to cancel or confirm. Safe to run again. */
+ *  For each member and kind (savings, loan repayment; an older intention with no kind counts as savings):
+ *    - intentions waiting and no lock: create the lock, naming the newest waiting one;
+ *    - a lock naming an intention that is no longer waiting (confirmed, cancelled, gone) or the wrong member or kind:
+ *      point it at the newest waiting one, or remove it when nothing of that kind is waiting.
+ *  Every write is checked at save time: the lock must be exactly as read (or not exist yet), and the intention it
+ *  will name must be exactly as read (so still waiting; its lockedAt is stamped). Anything that changed meanwhile is
+ *  skipped for the next run. Older duplicates stay waiting for a treasurer to cancel or confirm. Safe to run again. */
 function lockWaitingIntentions() {
-  // list() gives each document its own id: here <member>_<kind>
-  var locks = {}; list('intentLocks').forEach(function (l) { locks[l.id] = l; });
-  var newest = {};
+  var intents = {}, newest = {};
   list('intentions').forEach(function (i) {
+    intents[i.id] = i;
     if (i.status !== 'submitted' || !i.mid) return;
     var k = i.mid + '_' + (i.kind || 'save');
     if (!newest[k] || (i.ts || 0) > (newest[k].ts || 0)) newest[k] = i;
   });
-  var made = 0, had = 0, changed = 0;
-  Object.keys(newest).forEach(function (k) {
-    if (locks[k]) { had++; return; }
-    var i = newest[k];
-    if (tryCommit([{ kind: 'create', path: 'intentLocks/' + k, data: { id: i.id, kind: i.kind || 'save' } }])) made++; else changed++;
+  var locks = {}; list('intentLocks').forEach(function (l) { locks[l.id] = l; });   // list() id = <member>_<kind>
+  var stamp = Utilities.formatDate(new Date(), CONFIG.TIME_ZONE, 'yyyy-MM-dd HH:mm');
+  var keep = function (i) { return { kind: 'update', path: 'intentions/' + i.id, data: { lockedAt: stamp }, updateTime: i.__updateTime }; };
+  var r = { made: 0, had: 0, repointed: 0, removed: 0, changed: 0 };
+  var keys = {}; Object.keys(newest).concat(Object.keys(locks)).forEach(function (k) { keys[k] = 1; });
+  Object.keys(keys).forEach(function (k) {
+    var l = locks[k], want = newest[k];
+    var named = l && intents[l.dataId];
+    var sound = named && named.status === 'submitted' && named.mid + '_' + (named.kind || 'save') === k;
+    if (l && sound) { r.had++; return; }
+    var ok;
+    if (!l) ok = tryCommit([{ kind: 'create', path: 'intentLocks/' + k, data: { id: want.id, kind: want.kind || 'save' } }, keep(want)]) && ++r.made;
+    else if (want) ok = tryCommit([{ kind: 'update', path: 'intentLocks/' + k, data: { id: want.id, kind: want.kind || 'save' }, updateTime: l.__updateTime }, keep(want)]) && ++r.repointed;
+    else ok = tryCommit([{ kind: 'delete', path: 'intentLocks/' + k, updateTime: l.__updateTime }]) && ++r.removed;
+    if (!ok) r.changed++;
   });
-  Logger.log('Intention locks: ' + made + ' created, ' + had + ' already in place' + (changed ? ', ' + changed + ' appeared meanwhile' : '') + '.');
-  return { made: made, had: had, changed: changed };
+  Logger.log('Intention locks: ' + r.made + ' created, ' + r.repointed + ' pointed at the newest waiting one, ' + r.removed + ' removed (nothing waiting), '
+    + r.had + ' already right' + (r.changed ? ', ' + r.changed + ' changed meanwhile (run again)' : '') + '.');
+  return r;
 }
 
 /** The 10-minute job: invitations (C), then officer alerts (D). A failure in one doesn't stop the other. */
@@ -414,7 +428,9 @@ function list(coll) {
   do {
     var j = request('get', base() + '/' + coll + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '')) || {};
     (j.documents || []).forEach(function (d) {
-      var o = fsValue({ mapValue: { fields: d.fields || {} } }); o.id = d.name.split('/').pop();
+      var o = fsValue({ mapValue: { fields: d.fields || {} } });
+      if ('id' in o) Object.defineProperty(o, 'dataId', { value: o.id, enumerable: false });   // a stored "id" field (intentLocks name their intention)
+      o.id = d.name.split('/').pop();
       Object.defineProperty(o, '__updateTime', { value: d.updateTime, enumerable: false });
       out.push(o);
     });

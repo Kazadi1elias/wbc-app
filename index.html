@@ -565,7 +565,7 @@ const hasReg=mid=>S.txns.some(t=>t.type==='REG'&&t.mid===mid);
 const regOwing=()=>S.members.filter(m=>m.active!==false&&!hasReg(m.id));
 let editMe=false;   // My account: details form open
 
-const S={st:null,stSaved:null,members:[],loans:[],intents:[],txns:[],locks:[],ready:{},fresh:{}};
+const S={st:null,stSaved:null,members:[],loans:[],intents:[],txns:[],ready:{},fresh:{}};
 let meId=null;try{meId=localStorage.getItem('wbc-me')}catch(e){}
 let guest='',db=null,me=null,tab='home',busy=false,pending=0,incoming={},stmtMonth=null,showAll=false,grpMonth=null,rewindTo=null;
 const has=r=>me&&(me.roles||[]).includes(r);
@@ -691,6 +691,8 @@ function applyPayment(mid,amount,loanCap,note,kind){const s=st(),date=s.date,w=w
  const take=(amt,t)=>{amt=Math.min(left,amt);if(amt<.005)return 0;left-=amt;addTxn({...t,mid,amt,date,note});parts.push(LBL[t.type]+' '+K(amt));return amt};
  const months=m.arrears.map(r=>({month:r.month,sav:r.sav,soc:r.soc}));
  if(w.open&&!(s.closed||{})[w.month]&&(mm.joinMonth||'')<=w.month)months.push({month:w.month,sav:Math.max(0,s.mand-(m.savM[w.month]||0)),soc:Math.max(0,s.social-(m.socM[w.month]||0))});
+ /* Savings payments pay the once-off registration fee first, in full, while it is unpaid (it is due on joining). */
+ if(kind!=='loan'&&left>=REG_FEE-.004&&!hasReg(mid))take(REG_FEE,{type:'REG',id:'reg_'+mid});
  if(kind!=='loan'){months.forEach(r=>{take(r.sav,{type:'SAV',month:r.month});take(r.soc,{type:'SOC',month:r.month})});
  take(m.penOwed,{type:'PENP',month:w.month})}
  if(kind==='save')cap=0;
@@ -751,7 +753,6 @@ function subscribeAll(err,timer){
   if(pending||busy)incoming.st=v;else{S.st=v;render()}},err));
  const sub=(c,key)=>keep(db.collection(c).onSnapshot(...opt,sn=>{S.ready[key]=1;S.fresh[key]=!cache(sn);take(key,sn.docs.map(d=>({id:d.id,...d.data()})))},err));
  sub('members','members');sub('loans','loans');sub('intentions','intents');sub('txns','txns');
- if(PROD())sub('intentLocks','locks');   // which intention is each member's one waiting intention of a kind
 }
 async function freshToken(u,force){if(!u||!u.getIdTokenResult)return;try{const r=await u.getIdTokenResult();if(force||!r.claims.email_verified)await u.getIdToken(true)}catch(e){if(e&&e.code==='auth/network-request-failed')throw Object.assign(new Error('offline'),{code:'unavailable'});throw e}}
 /* Live mode sign-in: verified email, and the email must be on the member list (access/{email}) that admins keep. */
@@ -883,16 +884,20 @@ const kindOf=i=>i.kind||'save';
 const waitingOf=(mid,kind)=>S.intents.filter(i=>i.mid===mid&&kindOf(i)===kind&&i.status==='submitted').sort((a,b)=>(b.ts||0)-(a.ts||0));
 let cancelAsk=null;   // treasurer: which intention is asking "cancel it?"
 function sendIntent(o){atomic(()=>{putDoc('intentions',S.intents,o);if(PROD())W(()=>db.collection('intentLocks').doc(o.mid+'_'+o.kind).set({id:o.id,kind:o.kind}))})}
-/* Confirming or cancelling frees the member's lock, in the same batch, when the lock names this intention. */
-function freeLock(i){if(PROD()&&S.locks.some(l=>l.id===i.id))W(()=>db.collection('intentLocks').doc(i.mid+'_'+kindOf(i)).delete())}
+/* Confirming or cancelling frees the member's lock, in the same batch, when the lock names this intention.
+   Whether it does is read from Firebase's servers just before, never from a copy that may still be loading. */
+const lockPath=i=>'intentLocks/'+i.mid+'_'+kindOf(i);
+async function lockNames(i){if(!PROD())return false;const sn=await db.doc(lockPath(i)).get({source:'server'});return sn.exists&&(sn.data()||{}).id===i.id}
+function freeLock(i,yes){if(yes)W(()=>db.doc(lockPath(i)).delete())}
+let treasBusy=false;   // one confirm or cancel at a time while its lock is checked
 function myIntents(kind){const mine=S.intents.filter(i=>i.mid===me.id&&(kind==='save'?i.kind!=='loan':i.kind==='loan')).sort((a,b)=>(b.ts||0)-(a.ts||0));
  return `<div class="card"><h3>My ${kind==='save'?'savings':'repayment'} intentions</h3>${mine.length?`<table class="stack"><thead><tr><th>Month</th><th>Sent</th><th class="num">Planned</th><th>Status</th></tr></thead><tbody>${mine.map(i=>`<tr><td>${mName(i.month)}</td><td>${dName(i.date)}</td><td class="num">${K(i.total)}</td><td>${i.status==='verified'?`<span class="ok">Received ${K(i.received)}</span>`:i.status==='cancelled'?'<span class="muted">Cancelled by the treasurer</span>':'Waiting for treasurer'+(i.editedAt?' <span class="small muted">(changed '+dName(i.editedAt)+')</span>':'')}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">None yet.</p>'}</div>`}
 function vSave(c){const s=st(),w=win(s.date),m=c.M[me.id],wait=waitingOf(me.id,'save')[0];let form;
  if(wait&&!(w.open&&wait.month===w.month))form=`<div class="card"><h2>Savings intention waiting</h2><p>Your ${mName(wait.month)} savings intention of <b>${K(wait.total)}</b> is waiting for the treasurer. You can send a new one once it is confirmed or cancelled.</p></div>`;
  else if(!w.open)form=`<div class="card"><h2>Savings intention</h2><p>The window for ${mName(w.month)} opens on ${dName(w.opens)}. Savings intentions can be sent from the 22nd to the 5th.</p></div>`;
- else{const paid=(m.savM[w.month]||0)+(m.socM[w.month]||0),base=Math.max(0,s.mand+s.social-paid)+m.arrearsTotal+m.penOwed;
+ else{const paid=(m.savM[w.month]||0)+(m.socM[w.month]||0),reg=hasReg(me.id)?0:REG_FEE,base=reg+Math.max(0,s.mand+s.social-paid)+m.arrearsTotal+m.penOwed;
  form=`<div class="card"><h2>${mName(w.month)} savings intention${wait?' <span class="chip warn">Waiting for treasurer</span>':''}</h2>${wait?`<p class="note">You sent this on ${dName(wait.date)}${wait.editedAt?' and changed it on '+dName(wait.editedAt):''}. You can change the extra savings until the treasurer confirms it. Only one savings intention can wait at a time.</p>`:''}<p class="small muted">Your monthly contribution and any extra savings. Loan repayments go on the Repay loan tab. This isn't a payment: the treasurer confirms it once the money reaches the Zanaco account.</p>
- <label class="opt"><input type="checkbox" checked disabled> Compulsory: K${s.mand} savings + K${s.social} social ${paid?`(${K(paid)} already received)`:''}</label>
+ ${reg?`<label class="opt"><input type="checkbox" checked disabled> Registration fee (once off): K${REG_FEE}</label>`:''}<label class="opt"><input type="checkbox" checked disabled> Compulsory: K${s.mand} savings + K${s.social} social ${paid?`(${K(paid)} already received)`:''}</label>
  ${m.owed?`<p class="bad small">Also included: ${K(m.arrearsTotal)} contributions owed and ${K(m.penOwed)} penalties.</p>`:''}
  <label for="pi-x">Extra savings (optional)</label><input id="pi-x" type="number" min="0" step="10" value="${wait?wait.extra||0:0}" data-act-in="tot">
  <p>Total to pay: <b id="pi-t" data-base="${base}">${K(base+(wait?wait.extra||0:0))}</b></p><button class="btn" data-act="intentSave"${wait?` data-id="${wait.id}">Save changes`:'>Send savings intention'}</button></div>`}
@@ -1067,8 +1072,14 @@ const A={
  approve:d=>{const l=S.loans.find(x=>x.id===d.id);if(!l||l.mid===me.id)return;const ap=[...new Set([...(l.approvals||[]),me.id])];upd('loans',l,{approvals:ap,status:ap.length>=st().approvals?'approved':'pending'});toast(ap.length>=st().approvals?'Approved: ready for payout':'Approval recorded');render()},
  reject:d=>{const l=S.loans.find(x=>x.id===d.id);if(!l||l.mid===me.id)return;upd('loans',l,{status:'rejected',reason:val('rj-'+d.id)||'No reason given',rejectedBy:me.id});toast('Request declined');render()},
  cancelAsk:d=>{cancelAsk=d.id||null;render()},
- cancelIntent:d=>{const i=S.intents.find(x=>x.id===d.id);cancelAsk=null;if(!i||i.status!=='submitted')return toast('This intention was already dealt with',1);atomic(()=>{upd('intentions',i,{status:'cancelled',cancelledBy:me.id,cancelledAt:st().date});freeLock(i)});toast('Intention cancelled. '+nm(i.mid)+' can send a new one.');render()},
- verify:d=>{const i=S.intents.find(x=>x.id===d.id);if(!i||i.mid===me.id)return toast('You can\'t confirm your own payment',1);const a=+val('rv-'+d.id),lp=+val('rl-'+d.id)||0;if(!(a>0))return toast('Enter the amount received',1);let parts;atomic(()=>{parts=i.kind==='loan'?applyPayment(i.mid,a,a,'Loan repayment for '+mName(i.month),'loan'):i.kind==='save'?applyPayment(i.mid,a,0,'Savings for '+mName(i.month),'save'):applyPayment(i.mid,a,lp,'Payment for '+mName(i.month));upd('intentions',i,{status:'verified',received:a,verifiedBy:me.id,verifiedAt:st().date});freeLock(i)});toast('Applied: '+parts.join(', '));render()},
+ cancelIntent:async d=>{const i=S.intents.find(x=>x.id===d.id);cancelAsk=null;if(!i||i.status!=='submitted')return toast('This intention was already dealt with',1);if(treasBusy)return;
+  let lk;treasBusy=true;try{lk=await lockNames(i)}catch(e){return toast(saveErr(e),1)}finally{treasBusy=false}
+  if(i.status!=='submitted')return toast('This intention was already dealt with',1);
+  atomic(()=>{upd('intentions',i,{status:'cancelled',cancelledBy:me.id,cancelledAt:st().date});freeLock(i,lk)});toast('Intention cancelled. '+nm(i.mid)+' can send a new one.');render()},
+ verify:async d=>{const i=S.intents.find(x=>x.id===d.id);if(!i||i.mid===me.id)return toast('You can\'t confirm your own payment',1);const a=+val('rv-'+d.id),lp=+val('rl-'+d.id)||0;if(!(a>0))return toast('Enter the amount received',1);if(i.status!=='submitted'||treasBusy)return;
+  let lk;treasBusy=true;try{lk=await lockNames(i)}catch(e){return toast(saveErr(e),1)}finally{treasBusy=false}
+  if(i.status!=='submitted')return toast('This intention was already dealt with',1);
+  let parts;atomic(()=>{parts=i.kind==='loan'?applyPayment(i.mid,a,a,'Loan repayment for '+mName(i.month),'loan'):i.kind==='save'?applyPayment(i.mid,a,0,'Savings for '+mName(i.month),'save'):applyPayment(i.mid,a,lp,'Payment for '+mName(i.month));upd('intentions',i,{status:'verified',received:a,verifiedBy:me.id,verifiedAt:st().date});freeLock(i,lk)});toast('Applied: '+parts.join(', '));render()},
  adhoc:()=>{if(val('ad-m')===me.id)return toast('You can\'t record your own payment',1);const a=+val('ad-a');if(!(a>0))return toast('Enter the amount received',1);const k=val('ad-k');
   if(k==='reg'){const mid=val('ad-m'),mm=S.members.find(x=>x.id===mid);if(hasReg(mid))return toast(mm.name+'\'s registration fee is already recorded',1);if(a!==REG_FEE)return toast('The registration fee is K'+REG_FEE+'. Enter '+REG_FEE+'.',1);
    atomic(()=>addTxn({id:'reg_'+mid,type:'REG',mid,amt:REG_FEE,date:st().date,note:'Registration fee recorded by treasurer'}));toast('Registration fee recorded for '+mm.name);return render()}
